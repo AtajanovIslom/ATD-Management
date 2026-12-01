@@ -8,7 +8,11 @@ matnli hisobot ham yozadi (work_logs jadvali) — u ham shu yerda chiqadi.
 Manbalar (har biri — jadvaldagi bitta qator):
   task     — vazifa bo'yicha topshirilgan hisobot (task_reports)
   project  — loyiha bosqichi bo'yicha topshirilgan hisobot (daily_reports)
-  note     — xodimning qo'shimcha hisoboti (work_logs)
+  note     — xodimning kunlik qo'shimcha hisoboti (work_logs). Vazifadan
+             farqi: faqat bitta kun uchun yoziladi; vazifa bir necha kunga
+             beriladi. U ham rahbarga tasdiqlashga boradi (pending →
+             approved / returned) va jadvalda vazifalar bilan vaqt
+             tartibida birga chiqadi.
 
 Kim kimni ko'radi (utils.scope_user_ids):
   superadmin/direksiya — barcha xodimlar
@@ -71,9 +75,9 @@ TEXTS = {
         'col_content': 'Hisobot matni',
         'kind_task': 'Vazifa',
         'kind_project': 'Loyiha',
-        'kind_note': "Qo'shimcha",
+        'kind_note': "Kunlik qo'shimcha hisobot",
         'empty': "Ushbu davrda hisobot topshirilmagan.",
-        'summary': 'Jami: {total} ta (vazifa: {task}, loyiha: {project}, qo\'shimcha: {note})',
+        'summary': 'Jami: {total} ta (vazifa: {task}, loyiha: {project}, kunlik qo\'shimcha: {note})',
         'signature': 'Imzo',
         'page': 'Sahifa',
         'no_division': "Bo'lim ko'rsatilmagan",
@@ -99,9 +103,9 @@ TEXTS = {
         'col_content': 'Текст отчёта',
         'kind_task': 'Задача',
         'kind_project': 'Проект',
-        'kind_note': 'Дополнительный',
+        'kind_note': 'Ежедневный доп. отчёт',
         'empty': 'За этот период отчёты не сдавались.',
-        'summary': 'Всего: {total} (задачи: {task}, проекты: {project}, доп.: {note})',
+        'summary': 'Всего: {total} (задачи: {task}, проекты: {project}, ежедн. доп.: {note})',
         'signature': 'Подпись',
         'page': 'Стр.',
         'no_division': 'Отдел не указан',
@@ -298,6 +302,7 @@ def _collect(users, d_from, d_to):
     ).all()
     for w in notes:
         created = _as_utc(w.created_at)
+        status = w.status or 'pending'
         out[w.user_id].append({
             'kind': 'note',
             'id': f'note-{w.id}',
@@ -305,8 +310,11 @@ def _collect(users, d_from, d_to):
             'title': None,
             'at': created,
             'work_date': w.work_date,
-            'status': 'note',
-            'approved_at': None,
+            # Vazifa kabi rahbar tasdiqlaydi: pending → approved / returned
+            'status': status,
+            'approved_at': _as_utc(w.approved_at) if status in ('approved', 'returned') else None,
+            'approver_name': w.approver.full_name if w.approver and status in ('approved', 'returned') else None,
+            'return_reason': (w.return_reason or '') if status == 'returned' else '',
             'content': w.content or '',
             'files': 0,
         })
@@ -375,6 +383,8 @@ def _item_json(it):
         'work_date': it['work_date'].isoformat() if it.get('work_date') else None,
         'status': it['status'],
         'approved_at': it['approved_at'].isoformat() if it['approved_at'] else None,
+        'approver_name': it.get('approver_name'),
+        'return_reason': it.get('return_reason') or '',
         'content': it['content'],
         'files': it['files'],
     }
@@ -478,7 +488,11 @@ def _row_values(it, tx):
     if it['kind'] == 'note':
         title = '—'
         when = it['work_date'].strftime('%d.%m.%Y') if it.get('work_date') else ''
-        status = tx['status']['note']
+        status = tx['status'].get(it['status'], it['status'])
+        if it['approved_at']:
+            status = f"{status}\n{_fmt_dt(it['approved_at'])}"
+        if it.get('return_reason'):
+            status = f"{status}\n{it['return_reason']}"
     else:
         title = it['title'] or ''
         when = _fmt_dt(it['at'])

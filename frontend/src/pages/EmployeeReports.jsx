@@ -151,6 +151,37 @@ export default function EmployeeReports() {
     }
   }
 
+  // Rahbar kunlik qo'shimcha hisobotni vazifa hisoboti kabi tasdiqlaydi
+  // yoki sabab bilan qaytaradi (kim kimnikini — backend tekshiradi)
+  const [noteBusy, setNoteBusy] = useState(null)
+  const approveNote = async (noteId) => {
+    if (noteBusy) return
+    setNoteBusy(noteId)
+    try {
+      await api.post(`/work-logs/${noteId}/approve`)
+      await load()
+    } catch (err) {
+      alert(err.response?.data?.error || t('state.error'))
+    } finally {
+      setNoteBusy(null)
+    }
+  }
+  const returnNote = async (noteId) => {
+    if (noteBusy) return
+    const reason = window.prompt(t('er.note.returnReason'))
+    if (reason === null) return
+    if (!reason.trim()) return alert(t('er.note.returnReasonRequired'))
+    setNoteBusy(noteId)
+    try {
+      await api.post(`/work-logs/${noteId}/return`, { reason: reason.trim() })
+      await load()
+    } catch (err) {
+      alert(err.response?.data?.error || t('state.error'))
+    } finally {
+      setNoteBusy(null)
+    }
+  }
+
   const employees = report?.employees || []
   const withItems = employees.filter(e => e.items.length > 0)
   const withoutItems = employees.filter(e => e.items.length === 0)
@@ -286,9 +317,12 @@ export default function EmployeeReports() {
       ) : (
         withItems.map(e => (
           <EmployeeCard key={e.id} employee={e} showHeader={isLeader} currentUserId={user.id}
+            isLeader={isLeader} noteBusy={noteBusy}
             t={t} formatDate={formatDate} formatDateTime={formatDateTime}
             onEditNote={(it) => setNoteDialog({ id: it.ref_id, work_date: it.work_date, content: it.content })}
-            onDeleteNote={(it) => deleteNote(it.ref_id)} />
+            onDeleteNote={(it) => deleteNote(it.ref_id)}
+            onApproveNote={(it) => approveNote(it.ref_id)}
+            onReturnNote={(it) => returnNote(it.ref_id)} />
         ))
       )}
 
@@ -327,7 +361,15 @@ function Field({ label, children }) {
 
 const KIND_ICON = { task: '📝', project: '🚀', note: '✍️' }
 
-function EmployeeCard({ employee: e, showHeader, currentUserId, t, formatDate, formatDateTime, onEditNote, onDeleteNote }) {
+// Kunlik qo'shimcha hisobot holati (work_logs.status) uchun badge rangi
+const noteStatusClass = (status) => (
+  status === 'approved' ? 'badge-completed'
+  : status === 'returned' ? 'badge-cancelled'
+  : 'badge-review'
+)
+
+function EmployeeCard({ employee: e, showHeader, currentUserId, isLeader, noteBusy, t, formatDate, formatDateTime,
+  onEditNote, onDeleteNote, onApproveNote, onReturnNote }) {
   const dt = (iso) => formatDateTime(iso, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
   const unit = e.division_name || e.department_name
 
@@ -354,7 +396,7 @@ function EmployeeCard({ employee: e, showHeader, currentUserId, t, formatDate, f
           <thead>
             <tr>
               <th style={{ width: 36 }}>№</th>
-              <th style={{ width: 120 }}>{t('er.th.kind')}</th>
+              <th style={{ width: 150 }}>{t('er.th.kind')}</th>
               <th style={{ minWidth: 200 }}>{t('er.th.title')}</th>
               <th style={{ width: 140 }}>{t('er.th.time')}</th>
               <th style={{ width: 140 }}>{t('er.th.status')}</th>
@@ -365,7 +407,7 @@ function EmployeeCard({ employee: e, showHeader, currentUserId, t, formatDate, f
             {e.items.map((it, i) => (
               <tr key={it.id}>
                 <td style={{ verticalAlign: 'top', color: 'var(--text-muted)' }}>{i + 1}</td>
-                <td style={{ verticalAlign: 'top', whiteSpace: 'nowrap' }}>
+                <td style={{ verticalAlign: 'top' }}>
                   {KIND_ICON[it.kind]} {t(`er.kind.${it.kind}`)}
                 </td>
                 <td style={{ verticalAlign: 'top' }}>
@@ -381,7 +423,19 @@ function EmployeeCard({ employee: e, showHeader, currentUserId, t, formatDate, f
                 </td>
                 <td style={{ verticalAlign: 'top' }}>
                   {it.kind === 'note' ? (
-                    <span style={{ color: 'var(--text-muted)' }}>—</span>
+                    <>
+                      <span className={`badge ${noteStatusClass(it.status)}`}>{statusLabel(t, it.status)}</span>
+                      {it.approved_at && (
+                        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
+                          {dt(it.approved_at)}{it.approver_name ? ` · ${it.approver_name}` : ''}
+                        </div>
+                      )}
+                      {it.status === 'returned' && it.return_reason && (
+                        <div style={{ fontSize: 11, color: '#ef4444', marginTop: 4, whiteSpace: 'pre-wrap' }}>
+                          {it.return_reason}
+                        </div>
+                      )}
+                    </>
                   ) : (
                     <>
                       <span className={`badge ${statusClass(it.status)}`}>{statusLabel(t, it.status)}</span>
@@ -397,6 +451,19 @@ function EmployeeCard({ employee: e, showHeader, currentUserId, t, formatDate, f
                     <div style={{ display: 'flex', gap: 4, marginTop: 6 }}>
                       <button className="btn btn-outline btn-sm" onClick={() => onEditNote(it)}>✏️ {t('btn.edit')}</button>
                       <button className="btn btn-danger btn-sm" onClick={() => onDeleteNote(it)}>🗑️</button>
+                    </div>
+                  )}
+                  {/* Rahbar: xodimning kunlik qo'shimcha hisobotini tasdiqlaydi yoki qaytaradi */}
+                  {it.kind === 'note' && isLeader && e.id !== currentUserId && (
+                    <div style={{ display: 'flex', gap: 4, marginTop: 6 }}>
+                      {it.status !== 'approved' && (
+                        <button className="btn btn-primary btn-sm" disabled={noteBusy === it.ref_id}
+                          onClick={() => onApproveNote(it)}>✅ {t('er.note.approve')}</button>
+                      )}
+                      {it.status !== 'returned' && (
+                        <button className="btn btn-outline btn-sm" disabled={noteBusy === it.ref_id}
+                          onClick={() => onReturnNote(it)}>↩️ {t('er.note.return')}</button>
+                      )}
                     </div>
                   )}
                 </td>

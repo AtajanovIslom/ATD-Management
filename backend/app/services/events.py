@@ -27,6 +27,10 @@ INTERACTIVE_COMPLETED = 'interactive_completed'
 INTERACTIVE_RETURNED = 'interactive_returned'
 INTERACTIVE_REJECTED = 'interactive_rejected'
 
+WORK_LOG_REVIEW = 'work_log_review'
+WORK_LOG_APPROVED = 'work_log_approved'
+WORK_LOG_RETURNED = 'work_log_returned'
+
 
 # =========================================================================
 # HELPERS
@@ -307,3 +311,59 @@ def interactive_status_changed(req, status, actor=None, reason=''):
         body=f'{label} — {reason}' if reason else label,
         **common,
     )
+
+
+# =========================================================================
+# KUNLIK QO'SHIMCHA HISOBOT (work_logs)
+# =========================================================================
+
+def _work_log_body(w):
+    day = w.work_date.strftime('%d.%m.%Y') if w.work_date else ''
+    text = (w.content or '').strip().replace('\n', ' ')
+    if len(text) > 120:
+        text = text[:117].rstrip() + '…'
+    return f'{day} — {text}' if day else text
+
+
+def work_log_submitted(w, actor=None):
+    """Xodim kunlik qo'shimcha hisobot yozdi (yoki tahrirladi) — bevosita
+    rahbariga (bo'lim, u bo'lmasa boshqarma rahbari) tasdiqlash uchun ketadi."""
+    from app.utils import supervisor_ids
+    return notify(
+        supervisor_ids(w.user),
+        event=WORK_LOG_REVIEW,
+        title="Kunlik qo'shimcha hisobot tasdiqlashni kutmoqda",
+        body=f'{w.user.full_name}: {_work_log_body(w)}' if w.user else _work_log_body(w),
+        entity_type='work_log',
+        entity_id=w.id,
+        data={'path': '/department-work-logs', 'user_id': w.user_id},
+        actor=actor,
+    )
+
+
+def work_log_status_changed(w, status, actor=None, reason=''):
+    """Rahbar hisobotni tasdiqladi yoki qaytardi — xodimning o'ziga xabar."""
+    if status == 'approved':
+        return notify(
+            w.user_id,
+            event=WORK_LOG_APPROVED,
+            title="Kunlik qo'shimcha hisobot tasdiqlandi",
+            body=_work_log_body(w),
+            entity_type='work_log',
+            entity_id=w.id,
+            data={'path': '/work-logs'},
+            actor=actor,
+        )
+    if status == 'returned':
+        body = _work_log_body(w)
+        return notify(
+            w.user_id,
+            event=WORK_LOG_RETURNED,
+            title="Kunlik qo'shimcha hisobot qaytarildi",
+            body=f'{body} — {reason}' if reason else body,
+            entity_type='work_log',
+            entity_id=w.id,
+            data={'path': '/work-logs'},
+            actor=actor,
+        )
+    return []

@@ -1,5 +1,11 @@
 """
-Kunlik ish hisobotlari (WorkLog).
+Kunlik qo'shimcha hisobotlar (WorkLog).
+
+Vazifadan farqi: vazifa bir necha kunga beriladi, kunlik qo'shimcha hisobot
+esa faqat bitta kun (work_date) uchun yoziladi. "Xodim hisobotlari"
+jadvalida ikkalasi vaqt tartibida birga chiqadi (routes/employee_reports.py).
+Yozilgan hisobot bevosita rahbarga tasdiqlashga boradi (pending →
+approved / returned), xuddi vazifa hisoboti kabi.
 
 Endpoint'lar:
   GET    /api/work-logs                 — mening hisobotlarim (sana filtri bilan)
@@ -18,6 +24,8 @@ from flask_jwt_extended import jwt_required, get_jwt, get_jwt_identity
 from app import db
 from app.models import WorkLog, User, Task
 from app.utils import get_scope, is_admin_or_above, is_any_admin, log_audit, scope_user_ids, in_scope
+from app.services import events
+from app.services.notifications import discard
 
 work_logs_bp = Blueprint('work_logs', __name__)
 
@@ -70,6 +78,8 @@ def create():
     db.session.add(w)
     db.session.flush()
     log_audit('create', 'work_log', w.id, entity_label=content[:60])
+    # Rahbarga tasdiqlash uchun xabar (vazifa hisoboti kabi)
+    events.work_log_submitted(w)
     db.session.commit()
     return jsonify(w.to_dict()), 201
 
@@ -114,6 +124,8 @@ def create_batch():
 
     db.session.flush()
     log_audit('create', 'work_log', None, entity_label=f"{len(created)} ta kunlik hisobot")
+    for w in created:
+        events.work_log_submitted(w)
     db.session.commit()
     return jsonify([w.to_dict() for w in created]), 201
 
@@ -148,7 +160,10 @@ def update(log_id):
         w.status = 'pending'
         w.approved_by = None
         w.approved_at = None
+        w.return_reason = ''
     log_audit('update', 'work_log', w.id, entity_label=w.content[:60])
+    # Qayta ko'rib chiqish uchun rahbarga yana xabar
+    events.work_log_submitted(w)
     db.session.commit()
     return jsonify(w.to_dict())
 
@@ -178,6 +193,7 @@ def delete(log_id):
         return jsonify({'error': "Sizda o'chirish huquqi yo'q"}), 403
     log_audit('delete', 'work_log', w.id,
               entity_label=f"{w.user.full_name if w.user else '?'}: {w.content[:50]}")
+    discard('work_log', [w.id])
     db.session.delete(w)
     db.session.commit()
     return jsonify({'message': "O'chirildi"})
@@ -196,6 +212,8 @@ def approve(log_id):
         return jsonify({'error': "Sizda tasdiqlash huquqi yo'q"}), 403
     if w.user_id == user_id:
         return jsonify({'error': "O'z hisobotingizni o'zingiz tasdiqlay olmaysiz"}), 400
+    if w.status == 'approved':
+        return jsonify({'error': "Bu hisobot allaqachon tasdiqlangan"}), 400
 
     w.status = 'approved'
     w.approved_by = user_id
@@ -203,6 +221,7 @@ def approve(log_id):
     w.return_reason = ''
     log_audit('approve', 'work_log', w.id,
               entity_label=f"{w.user.full_name if w.user else '?'}: {w.content[:50]}")
+    events.work_log_status_changed(w, 'approved')
     db.session.commit()
     return jsonify(w.to_dict())
 
@@ -257,8 +276,13 @@ def return_log(log_id):
     if not _can_manage_log(w, user_id, role, dept_id, div_id):
         return jsonify({'error': "Sizda qaytarish huquqi yo'q"}), 403
 
-    data = request.get_json() or {}
+    if w.user_id == user_id:
+        return jsonify({'error': "O'z hisobotingizni o'zingiz qaytara olmaysiz"}), 400
+
+    data = request.get_json(silent=True) or {}
     reason = (data.get('reason') or '').strip()
+    if not reason:
+        return jsonify({'error': "Qaytarish sababi kiritilishi shart"}), 400
     w.status = 'returned'
     w.return_reason = reason
     w.approved_by = user_id
@@ -266,6 +290,7 @@ def return_log(log_id):
     log_audit('return', 'work_log', w.id,
               entity_label=f"{w.user.full_name if w.user else '?'}: {w.content[:50]}",
               details=reason[:100])
+    events.work_log_status_changed(w, 'returned', reason=reason)
     db.session.commit()
     return jsonify(w.to_dict())
 

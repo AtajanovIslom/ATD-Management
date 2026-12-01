@@ -341,6 +341,9 @@ def entity_path(entity_type, entity_id, data):
         return f'/projects/{pid}' if pid else '/'
     if entity_type == 'interactive_request':
         return '/interactive-requests'
+    if entity_type == 'work_log':
+        # Rahbarga — xodim hisobotlari, xodimga — o'z hisobotlari sahifasi
+        return (data or {}).get('path') or '/work-logs'
     return '/'
 
 

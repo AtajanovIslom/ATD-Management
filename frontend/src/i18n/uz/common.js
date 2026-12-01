@@ -43,6 +43,7 @@ export default {
   'status.completed': 'Tugallangan',
   'status.done': 'Bajarilgan',
   'status.pending': 'Kutilmoqda',
+  'status.approved': 'Tasdiqlangan',
   'status.on_hold': 'To‘xtatilgan',
   'status.inactive': 'Nofaol',
   'status.cancelled': 'Bekor qilingan',

@@ -43,6 +43,7 @@ export default {
   'status.completed': 'Завершена',
   'status.done': 'Выполнено',
   'status.pending': 'Ожидание',
+  'status.approved': 'Подтверждён',
   'status.on_hold': 'Приостановлено',
   'status.inactive': 'Неактивно',
   'status.cancelled': 'Отменено',
