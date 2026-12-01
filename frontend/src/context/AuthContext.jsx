@@ -58,7 +58,7 @@ const legacyPages = (user) => {
 
   const allow = new Set(['dashboard', 'reminders'])
   if (!isDept) {
-    allow.add('work_logs')
+    allow.add('work_logs')   // "Hisobotlarim" — xodim o'zi topshirgan vazifalari
     allow.add('create_task')
   }
   if (isDept) {

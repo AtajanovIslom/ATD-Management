@@ -483,12 +483,12 @@ class Vacation(db.Model):
 
 
 class WorkLog(db.Model):
-    """Xodimning kunlik ish hisoboti.
+    """Eski kunlik qo'shimcha hisobot (arxiv).
 
-    Xodim kun davomida bajargan ishini yozadi va qaysi loyiha yoki vazifaga
-    tegishli ekanini belgilaydi. Sana bo'yicha saqlanadi, egasi tahrirlashi/
-    o'chirishi mumkin. Boshqarma rahbari o'z boshqarmasi xodimlarining
-    hisobotlarini ko'radi.
+    Kunlik hisobot yuritish tizimdan olib tashlangan — ish faqat vazifa orqali
+    yuritiladi. Avval yozilganlar shu jadvalda saqlanib qoladi va har biridan
+    vazifa yasalgan (services/work_log_migration.py, `migrated_task_id`).
+    Yangi yozuv yaratilmaydi.
     """
     __tablename__ = 'work_logs'
 
@@ -505,6 +505,10 @@ class WorkLog(db.Model):
     approved_by = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
     approved_at = db.Column(db.DateTime)
     return_reason = db.Column(db.Text, default='')
+    # Kunlik hisobot yuritish olib tashlandi: har bir yozuvdan vazifa (Task)
+    # yasalgan va uning ID'si shu yerda. Tashqi kalit emas — vazifa keyin
+    # o'chirilsa ham hisobot "o'tkazilgan" bo'lib qoladi (qayta yaratilmaydi).
+    migrated_task_id = db.Column(db.Integer, nullable=True)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     updated_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc),
                            onupdate=lambda: datetime.now(timezone.utc))

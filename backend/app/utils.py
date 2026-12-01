@@ -44,7 +44,7 @@ WORKER_ROLES = ('user', 'agent')
 PAGES = [
     {'key': 'dashboard',            'path': '/',                     'icon': '📊',   'label': 'Boshqaruv paneli'},
     {'key': 'reminders',            'path': '/reminders',            'icon': '🗓️',  'label': 'Eslatmalarim'},
-    {'key': 'work_logs',            'path': '/work-logs',            'icon': '📓',   'label': 'Mening hisobotlarim'},
+    {'key': 'work_logs',            'path': '/work-logs',            'icon': '📓',   'label': 'Hisobotlarim'},
     {'key': 'department_work_logs', 'path': '/department-work-logs', 'icon': '👥',   'label': 'Xodim hisobotlari'},
     {'key': 'statistics',           'path': '/statistics',           'icon': '📈',   'label': 'Statistika'},
     {'key': 'create_project',       'path': '/create-project',       'icon': '🚀',   'label': 'Loyiha yaratish'},

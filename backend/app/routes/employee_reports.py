@@ -1,18 +1,14 @@
 """
-"Xodim hisobotlari" — xodim faoliyati bo'yicha jamlangan hisobot.
+"Xodim hisobotlari" / "Hisobotlarim" — xodim faoliyati bo'yicha jamlangan hisobot.
 
 Hisobot qo'lda yozilmaydi: xodim vazifa yoki loyiha bosqichi bo'yicha ishini
-topshirgan zahoti u shu jadvalga o'zi tushadi. Xodim xohlasa qo'shimcha
-matnli hisobot ham yozadi (work_logs jadvali) — u ham shu yerda chiqadi.
+topshirgan zahoti u shu jadvalga o'zi tushadi. (Ilgari alohida "kunlik
+qo'shimcha hisobot" ham bor edi — u olib tashlandi, eski yozuvlar vazifaga
+aylantirilgan: services/work_log_migration.py.)
 
 Manbalar (har biri — jadvaldagi bitta qator):
   task     — vazifa bo'yicha topshirilgan hisobot (task_reports)
   project  — loyiha bosqichi bo'yicha topshirilgan hisobot (daily_reports)
-  note     — xodimning kunlik qo'shimcha hisoboti (work_logs). Vazifadan
-             farqi: faqat bitta kun uchun yoziladi; vazifa bir necha kunga
-             beriladi. U ham rahbarga tasdiqlashga boradi (pending →
-             approved / returned) va jadvalda vazifalar bilan vaqt
-             tartibida birga chiqadi.
 
 Kim kimni ko'radi (utils.scope_user_ids):
   superadmin/direksiya — barcha xodimlar
@@ -23,14 +19,16 @@ Kim kimni ko'radi (utils.scope_user_ids):
 Endpoint'lar:
   GET /api/employee-reports/employees  — tanlash ro'yxati (bo'ysunuvchilar)
   GET /api/employee-reports            — hisobot (JSON)
-  GET /api/employee-reports/export     — PDF yoki Word (?format=pdf|docx)
+  GET /api/employee-reports/export     — PDF, Word yoki Excel (?format=pdf|docx|xlsx)
 
 Umumiy parametrlar:
-  period   = today | week | month | custom   (default: today)
+  period   = today | week | month | year | custom   (default: today)
   date     = YYYY-MM-DD — davr qaysi kunga nisbatan (default: bugun)
   from/to  = YYYY-MM-DD — period=custom uchun
   user_id  = <id> | all  (default: rahbar uchun all, xodim uchun o'zi)
   division_id / department_id — "Barcha xodimlar" ni toraytirish
+  status   = review | returned | completed | in_progress | cancelled | active
+  q        = vazifa nomi yoki hisobot matni bo'yicha qidiruv
   lang     = uz | ru  — eksport tili
 """
 import io
@@ -45,14 +43,15 @@ from flask_jwt_extended import get_jwt, get_jwt_identity, jwt_required
 from app import db
 from app.models import (
     DailyReport, Department, Division, Project, ProjectStage, Task, TaskReport,
-    User, WorkLog,
+    User,
 )
 from app.utils import get_scope, is_any_admin, scope_user_ids, FULL_ACCESS_ROLES
 
 employee_reports_bp = Blueprint('employee_reports', __name__)
 
-PERIODS = ('today', 'week', 'month', 'custom')
+PERIODS = ('today', 'week', 'month', 'year', 'custom')
 MAX_CUSTOM_DAYS = 366
+STATUS_FILTERS = ('active', 'in_progress', 'review', 'returned', 'completed', 'cancelled')
 # Bitta katakdagi matn chegarasi — PDF jadval qatori sahifadan uzun
 # bo'lib qolsa reportlab uni joylashtira olmaydi
 MAX_CELL_CHARS = 1500
@@ -67,24 +66,31 @@ TEXTS = {
         'by': 'Shakllantirdi',
         'employees': 'Xodimlar soni',
         'total': 'Jami hisobotlar',
+        'filter_status': 'Holat',
+        'filter_search': 'Qidiruv',
         'col_no': '№',
+        'col_employee': 'Xodim',
+        'col_position': 'Lavozim',
+        'col_unit': "Bo'lim / boshqarma",
         'col_kind': 'Turi',
         'col_title': 'Vazifa / ish nomi',
         'col_time': 'Topshirilgan vaqti',
         'col_status': 'Holati',
+        'col_approved': 'Tasdiqlangan vaqti',
+        'col_approver': 'Tasdiqlagan',
         'col_content': 'Hisobot matni',
         'kind_task': 'Vazifa',
         'kind_project': 'Loyiha',
-        'kind_note': "Kunlik qo'shimcha hisobot",
         'empty': "Ushbu davrda hisobot topshirilmagan.",
-        'summary': 'Jami: {total} ta (vazifa: {task}, loyiha: {project}, kunlik qo\'shimcha: {note})',
+        'summary': 'Jami: {total} ta (vazifa: {task}, loyiha: {project})',
         'signature': 'Imzo',
         'page': 'Sahifa',
+        'sheet': 'Hisobot',
         'no_division': "Bo'lim ko'rsatilmagan",
         'status': {
             'active': 'Faol', 'in_progress': 'Jarayonda', 'review': 'Tekshiruvda',
             'returned': 'Qaytarilgan', 'completed': 'Tasdiqlangan', 'cancelled': 'Bekor qilingan',
-            'pending': 'Kutilmoqda', 'approved': 'Tasdiqlangan', 'note': '—',
+            'pending': 'Kutilmoqda', 'approved': 'Tasdiqlangan',
         },
     },
     'ru': {
@@ -95,24 +101,31 @@ TEXTS = {
         'by': 'Сформировал',
         'employees': 'Количество сотрудников',
         'total': 'Всего отчётов',
+        'filter_status': 'Статус',
+        'filter_search': 'Поиск',
         'col_no': '№',
+        'col_employee': 'Сотрудник',
+        'col_position': 'Должность',
+        'col_unit': 'Отдел / управление',
         'col_kind': 'Тип',
         'col_title': 'Задача / работа',
         'col_time': 'Время сдачи',
         'col_status': 'Статус',
+        'col_approved': 'Время подтверждения',
+        'col_approver': 'Подтвердил',
         'col_content': 'Текст отчёта',
         'kind_task': 'Задача',
         'kind_project': 'Проект',
-        'kind_note': 'Ежедневный доп. отчёт',
         'empty': 'За этот период отчёты не сдавались.',
-        'summary': 'Всего: {total} (задачи: {task}, проекты: {project}, ежедн. доп.: {note})',
+        'summary': 'Всего: {total} (задачи: {task}, проекты: {project})',
         'signature': 'Подпись',
         'page': 'Стр.',
+        'sheet': 'Отчёт',
         'no_division': 'Отдел не указан',
         'status': {
             'active': 'Активна', 'in_progress': 'В работе', 'review': 'На проверке',
             'returned': 'Возвращена', 'completed': 'Принята', 'cancelled': 'Отменена',
-            'pending': 'Ожидает', 'approved': 'Принята', 'note': '—',
+            'pending': 'Ожидает', 'approved': 'Принята',
         },
     },
 }
@@ -147,6 +160,8 @@ def _period_range(args):
         start = anchor.replace(day=1)
         nxt = (start.replace(day=28) + timedelta(days=4)).replace(day=1)
         return (key, start, nxt - timedelta(days=1)), None
+    if key == 'year':
+        return (key, anchor.replace(month=1, day=1), anchor.replace(month=12, day=31)), None
     d_from = _parse_date(args.get('from'))
     d_to = _parse_date(args.get('to'))
     if not d_from or not d_to:
@@ -257,6 +272,7 @@ def _collect(users, d_from, d_to):
         t = tasks.get(r.task_id)
         if t is None:
             continue
+        done = t.status == 'completed'
         out[r.user_id].append({
             'kind': 'task',
             'id': f'task-{r.id}',
@@ -264,7 +280,8 @@ def _collect(users, d_from, d_to):
             'title': t.name,
             'at': _as_utc(r.created_at),
             'status': t.status or 'active',
-            'approved_at': _as_utc(t.completed_at) if t.status == 'completed' else None,
+            'approved_at': _as_utc(t.completed_at) if done else None,
+            'approver_name': t.approver.full_name if done and t.approver else None,
             'content': r.content or '',
             'files': len(r.files),
         })
@@ -291,50 +308,43 @@ def _collect(users, d_from, d_to):
             'at': _as_utc(r.created_at),
             'status': (st.status if st else p.status) or 'in_progress',
             'approved_at': _as_utc(st.completed_at) if st and st.status == 'completed' else None,
+            'approver_name': None,
             'content': r.content or '',
             'files': len(r.files),
         })
 
-    notes = WorkLog.query.filter(
-        WorkLog.user_id.in_(ids),
-        WorkLog.work_date >= d_from,
-        WorkLog.work_date <= d_to,
-    ).all()
-    for w in notes:
-        created = _as_utc(w.created_at)
-        status = w.status or 'pending'
-        out[w.user_id].append({
-            'kind': 'note',
-            'id': f'note-{w.id}',
-            'ref_id': w.id,
-            'title': None,
-            'at': created,
-            'work_date': w.work_date,
-            # Vazifa kabi rahbar tasdiqlaydi: pending → approved / returned
-            'status': status,
-            'approved_at': _as_utc(w.approved_at) if status in ('approved', 'returned') else None,
-            'approver_name': w.approver.full_name if w.approver and status in ('approved', 'returned') else None,
-            'return_reason': (w.return_reason or '') if status == 'returned' else '',
-            'content': w.content or '',
-            'files': 0,
-        })
-
     def sort_key(it):
-        if it['kind'] == 'note':
-            loc = _local(it['at'])
-            return (it['work_date'], loc.time() if loc else time.min)
         loc = _local(it['at'])
-        return (loc.date(), loc.time())
+        return (loc.date(), loc.time()) if loc else (d_from, time.min)
 
     for uid in out:
         out[uid].sort(key=sort_key)
     return out
 
 
+def _filters(args):
+    """Holat va qidiruv filtri: (status, q, xato)."""
+    status = (args.get('status') or '').strip()
+    if status and status not in STATUS_FILTERS:
+        return None, None, "Noto'g'ri holat"
+    q = (args.get('q') or '').strip().lower()[:200]
+    return status, q, None
+
+
+def _matches(it, status, q):
+    if status and (it['status'] or '') != status:
+        return False
+    if q:
+        hay = f"{it['title'] or ''}\n{it['content'] or ''}".lower()
+        if q not in hay:
+            return False
+    return True
+
+
 def _totals(items):
-    t = {'task': 0, 'project': 0, 'note': 0}
+    t = {'task': 0, 'project': 0}
     for it in items:
-        t[it['kind']] += 1
+        t[it['kind']] = t.get(it['kind'], 0) + 1
     t['total'] = len(items)
     return t
 
@@ -356,18 +366,22 @@ def _build(args):
     period, err = _period_range(args)
     if err:
         return None, err, 400
-    users, err, status = _target_users(args)
+    status, q, err = _filters(args)
     if err:
-        return None, err, status
+        return None, err, 400
+    users, err, http = _target_users(args)
+    if err:
+        return None, err, http
     key, d_from, d_to = period
     data = _collect(users, d_from, d_to)
     employees = []
     for u in users:
-        items = data.get(u.id, [])
+        items = [it for it in data.get(u.id, []) if _matches(it, status, q)]
         employees.append({**_employee_info(u), 'items': items, 'totals': _totals(items)})
     all_items = [it for e in employees for it in e['items']]
     return {
         'period': {'key': key, 'from': d_from, 'to': d_to},
+        'filters': {'status': status, 'q': q},
         'employees': employees,
         'totals': {**_totals(all_items), 'employees': len(employees)},
     }, None, 200
@@ -380,11 +394,9 @@ def _item_json(it):
         'ref_id': it['ref_id'],
         'title': it['title'],
         'at': it['at'].isoformat() if it['at'] else None,
-        'work_date': it['work_date'].isoformat() if it.get('work_date') else None,
         'status': it['status'],
         'approved_at': it['approved_at'].isoformat() if it['approved_at'] else None,
         'approver_name': it.get('approver_name'),
-        'return_reason': it.get('return_reason') or '',
         'content': it['content'],
         'files': it['files'],
     }
@@ -429,6 +441,7 @@ def get_report():
             'from': report['period']['from'].isoformat(),
             'to': report['period']['to'].isoformat(),
         },
+        'filters': report['filters'],
         'totals': report['totals'],
         'employees': [
             {**{k: v for k, v in e.items() if k != 'items'},
@@ -438,12 +451,19 @@ def get_report():
     })
 
 
+MIMETYPES = {
+    'pdf': 'application/pdf',
+    'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+}
+
+
 @employee_reports_bp.route('/export', methods=['GET'])
 @jwt_required()
 def export_report():
     fmt = (request.args.get('format') or 'pdf').lower()
-    if fmt not in ('pdf', 'docx'):
-        return jsonify({'error': "Format pdf yoki docx bo'lishi kerak"}), 400
+    if fmt not in MIMETYPES:
+        return jsonify({'error': "Format pdf, docx yoki xlsx bo'lishi kerak"}), 400
     lang = request.args.get('lang') if request.args.get('lang') in TEXTS else 'uz'
 
     report, err, status = _build(request.args)
@@ -456,20 +476,21 @@ def export_report():
     meta = {
         'title': tx['title_one'] if len(report['employees']) == 1 else tx['title'],
         'period': _period_text(d_from, d_to),
+        'filters': _filters_text(report['filters'], tx),
         'generated': datetime.now().strftime('%d.%m.%Y %H:%M'),
         'by': viewer.full_name if viewer else '',
     }
 
     if fmt == 'pdf':
         buf = _render_pdf(report, meta, tx)
-        mimetype = 'application/pdf'
-    else:
+    elif fmt == 'docx':
         buf = _render_docx(report, meta, tx)
-        mimetype = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    else:
+        buf = _render_xlsx(report, meta, tx)
 
     suffix = d_from.isoformat() if d_from == d_to else f"{d_from.isoformat()}_{d_to.isoformat()}"
     fname = f"xodim_hisoboti_{suffix}.{fmt}"
-    return send_file(buf, as_attachment=True, download_name=fname, mimetype=mimetype)
+    return send_file(buf, as_attachment=True, download_name=fname, mimetype=MIMETYPES[fmt])
 
 
 def _period_text(d_from, d_to):
@@ -478,27 +499,35 @@ def _period_text(d_from, d_to):
     return f"{d_from.strftime('%d.%m.%Y')} — {d_to.strftime('%d.%m.%Y')}"
 
 
+def _filters_text(filters, tx):
+    """Eksport sarlavhasida qo'llangan filtrlar (bo'lmasa bo'sh)."""
+    parts = []
+    if filters.get('status'):
+        parts.append(f"{tx['filter_status']}: {tx['status'].get(filters['status'], filters['status'])}")
+    if filters.get('q'):
+        parts.append(f"{tx['filter_search']}: «{filters['q']}»")
+    return ' · '.join(parts)
+
+
 # =========================================================================
 # EKSPORT: UMUMIY
 # =========================================================================
 
+def _status_text(it, tx):
+    status = tx['status'].get(it['status'], it['status'])
+    if it['approved_at']:
+        status = f"{status}\n{_fmt_dt(it['approved_at'])}"
+        if it.get('approver_name'):
+            status = f"{status}\n{it['approver_name']}"
+    return status
+
+
 def _row_values(it, tx):
     """Jadval qatori: (turi, nomi, vaqti, holati, matni)."""
     kind = tx['kind_' + it['kind']]
-    if it['kind'] == 'note':
-        title = '—'
-        when = it['work_date'].strftime('%d.%m.%Y') if it.get('work_date') else ''
-        status = tx['status'].get(it['status'], it['status'])
-        if it['approved_at']:
-            status = f"{status}\n{_fmt_dt(it['approved_at'])}"
-        if it.get('return_reason'):
-            status = f"{status}\n{it['return_reason']}"
-    else:
-        title = it['title'] or ''
-        when = _fmt_dt(it['at'])
-        status = tx['status'].get(it['status'], it['status'])
-        if it['approved_at']:
-            status = f"{status}\n{_fmt_dt(it['approved_at'])}"
+    title = it['title'] or ''
+    when = _fmt_dt(it['at'])
+    status = _status_text(it, tx)
     content = (it['content'] or '').strip()
     if len(content) > MAX_CELL_CHARS:
         content = content[:MAX_CELL_CHARS].rstrip() + '…'
@@ -517,7 +546,18 @@ def _employee_heading(e, tx):
 
 def _summary_line(e, tx):
     t = e['totals']
-    return tx['summary'].format(total=t['total'], task=t['task'], project=t['project'], note=t['note'])
+    return tx['summary'].format(total=t['total'], task=t['task'], project=t['project'])
+
+
+def _meta_lines(report, meta, tx):
+    lines = [
+        f"{tx['period']}: {meta['period']}",
+        f"{tx['employees']}: {report['totals']['employees']} · {tx['total']}: {report['totals']['total']}",
+        f"{tx['by']}: {meta['by']} · {tx['generated']}: {meta['generated']}",
+    ]
+    if meta.get('filters'):
+        lines.insert(1, meta['filters'])
+    return lines
 
 
 # =========================================================================
@@ -593,17 +633,12 @@ def _render_pdf(report, meta, tx):
     st_empty = ParagraphStyle('x', fontName=regular, fontSize=9, leading=12,
                               textColor=colors.HexColor('#777777'))
 
-    story = [
-        Paragraph(_pdf_text(meta['title']), st_title),
-        Paragraph(_pdf_text(f"{tx['period']}: {meta['period']}"), st_meta),
-        Paragraph(_pdf_text(
-            f"{tx['employees']}: {report['totals']['employees']} · {tx['total']}: {report['totals']['total']}"
-            f" · {tx['by']}: {meta['by']} · {tx['generated']}: {meta['generated']}"), st_meta),
-        Spacer(1, 6),
-    ]
+    story = [Paragraph(_pdf_text(meta['title']), st_title)]
+    story += [Paragraph(_pdf_text(line), st_meta) for line in _meta_lines(report, meta, tx)]
+    story.append(Spacer(1, 6))
 
     usable = page[0] - doc.leftMargin - doc.rightMargin
-    widths = [9 * mm, 24 * mm, 62 * mm, 30 * mm, 30 * mm]
+    widths = [9 * mm, 24 * mm, 62 * mm, 30 * mm, 34 * mm]
     widths.append(usable - sum(widths))
     header = [Paragraph(_pdf_text(tx[k]), st_head) for k in
               ('col_no', 'col_kind', 'col_title', 'col_time', 'col_status', 'col_content')]
@@ -678,18 +713,14 @@ def _render_docx(report, meta, tx):
 
     h = doc.add_heading(meta['title'], level=1)
     h.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    for line in (
-        f"{tx['period']}: {meta['period']}",
-        f"{tx['employees']}: {report['totals']['employees']} · {tx['total']}: {report['totals']['total']}",
-        f"{tx['by']}: {meta['by']} · {tx['generated']}: {meta['generated']}",
-    ):
+    for line in _meta_lines(report, meta, tx):
         p = doc.add_paragraph(line)
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
         p.paragraph_format.space_after = Pt(0)
         p.runs[0].font.size = Pt(9)
         p.runs[0].font.color.rgb = RGBColor(0x55, 0x55, 0x55)
 
-    widths = [Cm(1.0), Cm(2.6), Cm(6.5), Cm(3.0), Cm(3.0), Cm(10.6)]
+    widths = [Cm(1.0), Cm(2.6), Cm(6.5), Cm(3.0), Cm(3.4), Cm(10.2)]
     headers = [tx[k] for k in ('col_no', 'col_kind', 'col_title', 'col_time', 'col_status', 'col_content')]
 
     def shade(cell, hex_color):
@@ -747,5 +778,72 @@ def _render_docx(report, meta, tx):
 
     buf = io.BytesIO()
     doc.save(buf)
+    buf.seek(0)
+    return buf
+
+
+# =========================================================================
+# EKSPORT: EXCEL (openpyxl) — bitta varaq, har qator bitta hisobot
+# =========================================================================
+
+def _render_xlsx(report, meta, tx):
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = tx['sheet']
+
+    ws['A1'] = meta['title']
+    ws['A1'].font = Font(bold=True, size=13)
+    row = 2
+    for line in _meta_lines(report, meta, tx):
+        ws.cell(row=row, column=1, value=line).font = Font(size=9, color='555555')
+        row += 1
+    row += 1
+
+    headers = [tx[k] for k in (
+        'col_no', 'col_employee', 'col_position', 'col_unit', 'col_kind', 'col_title',
+        'col_time', 'col_status', 'col_approved', 'col_approver', 'col_content',
+    )]
+    head_fill = PatternFill('solid', fgColor='DDE3F0')
+    for c, name in enumerate(headers, 1):
+        cell = ws.cell(row=row, column=c, value=name)
+        cell.font = Font(bold=True)
+        cell.fill = head_fill
+        cell.alignment = Alignment(wrap_text=True, vertical='center')
+    ws.freeze_panes = ws.cell(row=row + 1, column=1)
+    header_row = row
+
+    n = 0
+    body = []
+    for e in report['employees']:
+        unit = e['division_name'] or e['department_name'] or ''
+        for it in e['items']:
+            n += 1
+            content = (it['content'] or '').strip()
+            body.append([
+                n, e['full_name'], e['position'] or '', unit,
+                tx['kind_' + it['kind']], it['title'] or '', _fmt_dt(it['at']),
+                tx['status'].get(it['status'], it['status']),
+                _fmt_dt(it['approved_at']) if it['approved_at'] else '',
+                it.get('approver_name') or '',
+                content,
+            ])
+    if not body:
+        ws.cell(row=header_row + 1, column=1, value=tx['empty'])
+    for values in body:
+        row += 1
+        for c, v in enumerate(values, 1):
+            cell = ws.cell(row=row, column=c, value=v)
+            cell.alignment = Alignment(wrap_text=True, vertical='top')
+
+    widths = [5, 28, 20, 24, 10, 40, 17, 14, 17, 24, 70]
+    for c, w in enumerate(widths, 1):
+        ws.column_dimensions[get_column_letter(c)].width = w
+
+    buf = io.BytesIO()
+    wb.save(buf)
     buf.seek(0)
     return buf

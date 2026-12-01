@@ -8,19 +8,28 @@ import { statusClass } from '../components/ProjectCard'
 import { todayLocal } from '../utils/dates'
 
 /**
- * "Xodim hisobotlari" / "Mening hisobotlarim".
+ * "Xodim hisobotlari" / "Hisobotlarim".
  *
  * Hisobot qo'lda yig'ilmaydi: xodim vazifa yoki loyiha bosqichi bo'yicha
- * ishini topshirgan zahoti u shu jadvalga o'zi tushadi. Xodim xohlasa
- * qo'shimcha matnli hisobot yozadi — u ham jadvalda chiqadi.
+ * ishini topshirgan zahoti u shu jadvalga o'zi tushadi. (Ilgari alohida
+ * "kunlik qo'shimcha hisobot" ham yozilardi — u olib tashlandi, ish faqat
+ * vazifa orqali yuritiladi; eski kunlik hisobotlar vazifaga aylantirilgan.)
  *
  *  - Rahbar: o'ziga bo'ysunuvchi xodimlar (barchasi yoki bittasi), davr
- *    (bugun / hafta / oy / oraliq) va PDF yoki Word yuklab olish.
- *  - Oddiy xodim: faqat o'z hisoboti; uni ham PDF/Word qilib yuklab oladi.
+ *    (kun / hafta / oy / yil / oraliq), holat, qidiruv va Excel, Word yoki
+ *    PDF yuklab olish.
+ *  - Oddiy xodim: faqat o'zi topshirgan vazifalari; xuddi shu filtrlar va
+ *    yuklab olish.
  *
  * Kim kimni ko'rishini backend hal qiladi (/api/employee-reports).
  */
-const PERIODS = ['today', 'week', 'month', 'custom']
+const PERIODS = ['today', 'week', 'month', 'year', 'custom']
+const STATUSES = ['review', 'completed', 'returned', 'in_progress', 'active', 'cancelled']
+const FORMATS = [
+  { key: 'xlsx', icon: '📗' },
+  { key: 'docx', icon: '📘' },
+  { key: 'pdf', icon: '📕' },
+]
 
 const readSaved = () => {
   try {
@@ -41,6 +50,9 @@ export default function EmployeeReports() {
   const [userId, setUserId] = useState('all')
   const [divisionId, setDivisionId] = useState('')
   const [departmentId, setDepartmentId] = useState('')
+  const [status, setStatus] = useState('')
+  const [search, setSearch] = useState('')
+  const [query, setQuery] = useState('')   // qidiruv — yozib bo'lgach qo'llanadi
 
   const [meta, setMeta] = useState({ is_leader: false, employees: [], divisions: [], departments: [] })
   const [report, setReport] = useState(null)
@@ -48,7 +60,6 @@ export default function EmployeeReports() {
   const [error, setError] = useState('')
   const [saveOpen, setSaveOpen] = useState(false)
   const [downloading, setDownloading] = useState('')
-  const [noteDialog, setNoteDialog] = useState(null) // { id?, work_date, content }
 
   const isLeader = meta.is_leader || isDeptAdmin
 
@@ -64,6 +75,12 @@ export default function EmployeeReports() {
       .catch(() => {})
   }, [])
 
+  // Har harfda so'rov ketmasin — yozish to'xtagach 350 ms kutiladi
+  useEffect(() => {
+    const id = setTimeout(() => setQuery(search.trim()), 350)
+    return () => clearTimeout(id)
+  }, [search])
+
   const params = useMemo(() => {
     const p = new URLSearchParams({ period })
     if (period === 'custom') {
@@ -77,8 +94,10 @@ export default function EmployeeReports() {
       if (userId === 'all' && divisionId) p.set('division_id', divisionId)
       if (userId === 'all' && departmentId) p.set('department_id', departmentId)
     }
+    if (status) p.set('status', status)
+    if (query) p.set('q', query)
     return p
-  }, [period, anchor, range, userId, divisionId, departmentId, isLeader])
+  }, [period, anchor, range, userId, divisionId, departmentId, isLeader, status, query])
 
   // Filtr tez almashtirilganda kech kelgan eski javob yangisini bosib
   // ketmasligi uchun faqat oxirgi so'rov natijasi olinadi
@@ -134,58 +153,20 @@ export default function EmployeeReports() {
     }
   }
 
-  const saveNote = async ({ id, work_date, content }) => {
-    if (id) await api.put(`/work-logs/${id}`, { work_date, content })
-    else await api.post('/work-logs', { work_date, content })
-    setNoteDialog(null)
-    load()
-  }
-
-  const deleteNote = async (noteId) => {
-    if (!window.confirm(t('er.note.deleteConfirm'))) return
-    try {
-      await api.delete(`/work-logs/${noteId}`)
-      load()
-    } catch (err) {
-      alert(err.response?.data?.error || t('state.error'))
-    }
-  }
-
-  // Rahbar kunlik qo'shimcha hisobotni vazifa hisoboti kabi tasdiqlaydi
-  // yoki sabab bilan qaytaradi (kim kimnikini — backend tekshiradi)
-  const [noteBusy, setNoteBusy] = useState(null)
-  const approveNote = async (noteId) => {
-    if (noteBusy) return
-    setNoteBusy(noteId)
-    try {
-      await api.post(`/work-logs/${noteId}/approve`)
-      await load()
-    } catch (err) {
-      alert(err.response?.data?.error || t('state.error'))
-    } finally {
-      setNoteBusy(null)
-    }
-  }
-  const returnNote = async (noteId) => {
-    if (noteBusy) return
-    const reason = window.prompt(t('er.note.returnReason'))
-    if (reason === null) return
-    if (!reason.trim()) return alert(t('er.note.returnReasonRequired'))
-    setNoteBusy(noteId)
-    try {
-      await api.post(`/work-logs/${noteId}/return`, { reason: reason.trim() })
-      await load()
-    } catch (err) {
-      alert(err.response?.data?.error || t('state.error'))
-    } finally {
-      setNoteBusy(null)
-    }
+  const resetFilters = () => {
+    setStatus('')
+    setSearch('')
+    setQuery('')
+    setUserId('all')
+    setDivisionId('')
+    setDepartmentId('')
   }
 
   const employees = report?.employees || []
   const withItems = employees.filter(e => e.items.length > 0)
   const withoutItems = employees.filter(e => e.items.length === 0)
   const totals = report?.totals
+  const filtered = !!(status || query)
 
   const periodText = report
     ? (report.period.from === report.period.to
@@ -203,10 +184,9 @@ export default function EmployeeReports() {
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button className="btn btn-outline"
-            onClick={() => setNoteDialog({ work_date: todayLocal(), content: '' })}>
-            ✍️ {t('er.note.add')}
-          </button>
+          {!isLeader && (
+            <Link to="/create-task" className="btn btn-outline">📝 {t('er.createTask')}</Link>
+          )}
           <div style={{ position: 'relative' }}>
             <button className="btn btn-primary" disabled={!!downloading || !report}
               onClick={() => setSaveOpen(o => !o)} aria-haspopup="menu" aria-expanded={saveOpen}>
@@ -217,12 +197,14 @@ export default function EmployeeReports() {
                 <div style={{ position: 'fixed', inset: 0, zIndex: 50 }} onClick={() => setSaveOpen(false)} />
                 <div role="menu" className="card" style={{
                   position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 51,
-                  padding: 6, margin: 0, minWidth: 200, display: 'flex', flexDirection: 'column', gap: 4,
+                  padding: 6, margin: 0, minWidth: 220, display: 'flex', flexDirection: 'column', gap: 4,
                 }}>
-                  <button role="menuitem" className="btn btn-outline btn-sm" style={{ justifyContent: 'flex-start' }}
-                    onClick={() => download('pdf')}>📕 {t('er.save.pdf')}</button>
-                  <button role="menuitem" className="btn btn-outline btn-sm" style={{ justifyContent: 'flex-start' }}
-                    onClick={() => download('docx')}>📘 {t('er.save.docx')}</button>
+                  {FORMATS.map(f => (
+                    <button key={f.key} role="menuitem" className="btn btn-outline btn-sm"
+                      style={{ justifyContent: 'flex-start' }} onClick={() => download(f.key)}>
+                      {f.icon} {t(`er.save.${f.key}`)}
+                    </button>
+                  ))}
                 </div>
               </>
             )}
@@ -292,6 +274,24 @@ export default function EmployeeReports() {
               </select>
             </Field>
           )}
+
+          <Field label={t('er.status')}>
+            <select className="form-input" value={status} onChange={e => setStatus(e.target.value)}>
+              <option value="">{t('er.all')}</option>
+              {STATUSES.map(s => <option key={s} value={s}>{statusLabel(t, s)}</option>)}
+            </select>
+          </Field>
+
+          <Field label={t('er.search')}>
+            <input type="search" className="form-input" value={search} style={{ minWidth: 220 }}
+              placeholder={t('er.search.placeholder')} onChange={e => setSearch(e.target.value)} />
+          </Field>
+
+          {filtered && (
+            <button type="button" className="btn btn-outline" onClick={resetFilters}>
+              ✖ {t('er.resetFilters')}
+            </button>
+          )}
         </div>
       </div>
 
@@ -302,7 +302,7 @@ export default function EmployeeReports() {
           <span className="badge badge-completed">{t('er.sum.total', { n: totals.total })}</span>
           <span className="badge badge-active">📝 {t('er.sum.tasks', { n: totals.task })}</span>
           <span className="badge badge-review">🚀 {t('er.sum.projects', { n: totals.project })}</span>
-          <span className="badge badge-pending">✍️ {t('er.sum.notes', { n: totals.note })}</span>
+          {filtered && <span className="badge badge-cancelled">🔎 {t('er.filtered')}</span>}
         </div>
       )}
 
@@ -312,17 +312,12 @@ export default function EmployeeReports() {
         <div className="alert alert-error">{error}</div>
       ) : withItems.length === 0 ? (
         <div className="card" style={{ padding: 40, textAlign: 'center', color: 'var(--text-muted)' }}>
-          {isLeader ? t('er.empty.leader') : t('er.empty.mine')}
+          {filtered ? t('er.empty.filtered') : isLeader ? t('er.empty.leader') : t('er.empty.mine')}
         </div>
       ) : (
         withItems.map(e => (
-          <EmployeeCard key={e.id} employee={e} showHeader={isLeader} currentUserId={user.id}
-            isLeader={isLeader} noteBusy={noteBusy}
-            t={t} formatDate={formatDate} formatDateTime={formatDateTime}
-            onEditNote={(it) => setNoteDialog({ id: it.ref_id, work_date: it.work_date, content: it.content })}
-            onDeleteNote={(it) => deleteNote(it.ref_id)}
-            onApproveNote={(it) => approveNote(it.ref_id)}
-            onReturnNote={(it) => returnNote(it.ref_id)} />
+          <EmployeeCard key={e.id} employee={e} showHeader={isLeader}
+            t={t} formatDateTime={formatDateTime} />
         ))
       )}
 
@@ -340,10 +335,6 @@ export default function EmployeeReports() {
           </div>
         </div>
       )}
-
-      {noteDialog && (
-        <NoteDialog initial={noteDialog} t={t} onClose={() => setNoteDialog(null)} onSave={saveNote} />
-      )}
     </div>
   )
 }
@@ -359,17 +350,10 @@ function Field({ label, children }) {
 }
 
 
-const KIND_ICON = { task: '📝', project: '🚀', note: '✍️' }
+const KIND_ICON = { task: '📝', project: '🚀' }
+const KIND_PATH = { task: '/tasks', project: '/projects' }
 
-// Kunlik qo'shimcha hisobot holati (work_logs.status) uchun badge rangi
-const noteStatusClass = (status) => (
-  status === 'approved' ? 'badge-completed'
-  : status === 'returned' ? 'badge-cancelled'
-  : 'badge-review'
-)
-
-function EmployeeCard({ employee: e, showHeader, currentUserId, isLeader, noteBusy, t, formatDate, formatDateTime,
-  onEditNote, onDeleteNote, onApproveNote, onReturnNote }) {
+function EmployeeCard({ employee: e, showHeader, t, formatDateTime }) {
   const dt = (iso) => formatDateTime(iso, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
   const unit = e.division_name || e.department_name
 
@@ -387,7 +371,7 @@ function EmployeeCard({ employee: e, showHeader, currentUserId, isLeader, noteBu
             </div>
           </div>
           <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            {t('er.card.summary', { total: e.totals.total, task: e.totals.task, project: e.totals.project, note: e.totals.note })}
+            {t('er.card.summary', { total: e.totals.total, task: e.totals.task, project: e.totals.project })}
           </div>
         </div>
       )}
@@ -396,10 +380,10 @@ function EmployeeCard({ employee: e, showHeader, currentUserId, isLeader, noteBu
           <thead>
             <tr>
               <th style={{ width: 36 }}>№</th>
-              <th style={{ width: 150 }}>{t('er.th.kind')}</th>
+              <th style={{ width: 110 }}>{t('er.th.kind')}</th>
               <th style={{ minWidth: 200 }}>{t('er.th.title')}</th>
               <th style={{ width: 140 }}>{t('er.th.time')}</th>
-              <th style={{ width: 140 }}>{t('er.th.status')}</th>
+              <th style={{ width: 160 }}>{t('er.th.status')}</th>
               <th style={{ minWidth: 240 }}>{t('er.th.content')}</th>
             </tr>
           </thead>
@@ -411,112 +395,27 @@ function EmployeeCard({ employee: e, showHeader, currentUserId, isLeader, noteBu
                   {KIND_ICON[it.kind]} {t(`er.kind.${it.kind}`)}
                 </td>
                 <td style={{ verticalAlign: 'top' }}>
-                  {it.kind === 'task' && <Link to={`/tasks/${it.ref_id}`}>{it.title}</Link>}
-                  {it.kind === 'project' && <Link to={`/projects/${it.ref_id}`}>{it.title}</Link>}
-                  {it.kind === 'note' && <span style={{ color: 'var(--text-muted)' }}>—</span>}
+                  <Link to={`${KIND_PATH[it.kind] || '/tasks'}/${it.ref_id}`}>{it.title}</Link>
                   {it.files > 0 && (
                     <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>📎 {t('er.files', { n: it.files })}</div>
                   )}
                 </td>
-                <td style={{ verticalAlign: 'top', fontSize: 12, whiteSpace: 'nowrap' }}>
-                  {it.kind === 'note' ? formatDate(it.work_date) : dt(it.at)}
-                </td>
+                <td style={{ verticalAlign: 'top', fontSize: 12, whiteSpace: 'nowrap' }}>{dt(it.at)}</td>
                 <td style={{ verticalAlign: 'top' }}>
-                  {it.kind === 'note' ? (
-                    <>
-                      <span className={`badge ${noteStatusClass(it.status)}`}>{statusLabel(t, it.status)}</span>
-                      {it.approved_at && (
-                        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-                          {dt(it.approved_at)}{it.approver_name ? ` · ${it.approver_name}` : ''}
-                        </div>
-                      )}
-                      {it.status === 'returned' && it.return_reason && (
-                        <div style={{ fontSize: 11, color: '#ef4444', marginTop: 4, whiteSpace: 'pre-wrap' }}>
-                          {it.return_reason}
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      <span className={`badge ${statusClass(it.status)}`}>{statusLabel(t, it.status)}</span>
-                      {it.approved_at && (
-                        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>{dt(it.approved_at)}</div>
-                      )}
-                    </>
+                  <span className={`badge ${statusClass(it.status)}`}>{statusLabel(t, it.status)}</span>
+                  {it.approved_at && (
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
+                      {dt(it.approved_at)}{it.approver_name ? ` · ${it.approver_name}` : ''}
+                    </div>
                   )}
                 </td>
                 <td style={{ verticalAlign: 'top', fontSize: 13, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
                   {it.content}
-                  {it.kind === 'note' && e.id === currentUserId && (
-                    <div style={{ display: 'flex', gap: 4, marginTop: 6 }}>
-                      <button className="btn btn-outline btn-sm" onClick={() => onEditNote(it)}>✏️ {t('btn.edit')}</button>
-                      <button className="btn btn-danger btn-sm" onClick={() => onDeleteNote(it)}>🗑️</button>
-                    </div>
-                  )}
-                  {/* Rahbar: xodimning kunlik qo'shimcha hisobotini tasdiqlaydi yoki qaytaradi */}
-                  {it.kind === 'note' && isLeader && e.id !== currentUserId && (
-                    <div style={{ display: 'flex', gap: 4, marginTop: 6 }}>
-                      {it.status !== 'approved' && (
-                        <button className="btn btn-primary btn-sm" disabled={noteBusy === it.ref_id}
-                          onClick={() => onApproveNote(it)}>✅ {t('er.note.approve')}</button>
-                      )}
-                      {it.status !== 'returned' && (
-                        <button className="btn btn-outline btn-sm" disabled={noteBusy === it.ref_id}
-                          onClick={() => onReturnNote(it)}>↩️ {t('er.note.return')}</button>
-                      )}
-                    </div>
-                  )}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-      </div>
-    </div>
-  )
-}
-
-
-function NoteDialog({ initial, t, onClose, onSave }) {
-  const [workDate, setWorkDate] = useState(initial.work_date || todayLocal())
-  const [content, setContent] = useState(initial.content || '')
-  const [busy, setBusy] = useState(false)
-
-  const submit = async (e) => {
-    e.preventDefault()
-    if (!content.trim() || busy) return
-    setBusy(true)
-    try {
-      await onSave({ id: initial.id, work_date: workDate, content: content.trim() })
-    } catch (err) {
-      alert(err.response?.data?.error || t('state.error'))
-      setBusy(false)
-    }
-  }
-
-  return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" style={{ maxWidth: 560 }} onClick={e => e.stopPropagation()}>
-        <h2 style={{ marginBottom: 4 }}>✍️ {initial.id ? t('er.note.edit') : t('er.note.add')}</h2>
-        <p style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 12 }}>{t('er.note.hint')}</p>
-        <form onSubmit={submit}>
-          <div className="form-group">
-            <label>{t('er.note.date')}</label>
-            <input type="date" className="form-input" style={{ maxWidth: 200 }}
-              value={workDate} onChange={e => setWorkDate(e.target.value)} required />
-          </div>
-          <div className="form-group">
-            <label>{t('er.note.text')}</label>
-            <textarea className="form-input" rows={6} value={content} autoFocus
-              onChange={e => setContent(e.target.value)} placeholder={t('er.note.placeholder')} />
-          </div>
-          <div className="modal-actions">
-            <button type="button" className="btn btn-outline" onClick={onClose}>{t('btn.cancel')}</button>
-            <button type="submit" className="btn btn-primary" disabled={!content.trim() || busy}>
-              {busy ? t('btn.saving') : t('btn.save')}
-            </button>
-          </div>
-        </form>
       </div>
     </div>
   )

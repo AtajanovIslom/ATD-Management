@@ -84,8 +84,9 @@ export default function App() {
             <Route path="/" element={isDeptAdmin ? <AdminDashboard /> : <UserDashboard />} />
           )}
           {canView('reminders') && <Route path="/reminders" element={<Reminders />} />}
-          {/* Ikkalasi ham bitta sahifa: xodimga — o'z hisoboti, rahbarga —
-              bo'ysunuvchilari hisobotlari (kim kimni ko'rishini backend hal qiladi) */}
+          {/* Ikkalasi ham bitta sahifa: xodimga — "Hisobotlarim" (o'zi topshirgan
+              vazifalari), rahbarga — "Xodim hisobotlari" (bo'ysunuvchilari).
+              Kim kimni ko'rishini backend hal qiladi. */}
           {canView('work_logs') && <Route path="/work-logs" element={<EmployeeReports />} />}
           {canView('department_work_logs') && (
             <Route path="/department-work-logs" element={<EmployeeReports />} />

@@ -4,7 +4,7 @@ export default {
   'nav.projects': 'Loyihalar',
   'nav.tasks': 'Vazifalar',
   'nav.reminders': 'Eslatmalarim',
-  'nav.workLogs': 'Mening hisobotlarim',
+  'nav.workLogs': 'Hisobotlarim',
   'nav.departmentWorkLogs': 'Xodim hisobotlari',
   'nav.statistics': 'Statistika',
   'nav.createProject': 'Loyiha yaratish',

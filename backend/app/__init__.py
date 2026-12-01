@@ -233,6 +233,10 @@ def _init_database(app):
             "ALTER TABLE work_logs ADD COLUMN IF NOT EXISTS approved_at TIMESTAMP",
             "ALTER TABLE work_logs ADD COLUMN IF NOT EXISTS return_reason TEXT DEFAULT ''",
             "CREATE INDEX IF NOT EXISTS idx_work_logs_status ON work_logs(status)",
+            # Kunlik hisobot yuritish olib tashlandi — har yozuvdan vazifa
+            # yasaladi (quyida, services/work_log_migration.py); bu ustun
+            # qaysi vazifaga aylanganini belgilaydi (tashqi kalitsiz)
+            "ALTER TABLE work_logs ADD COLUMN IF NOT EXISTS migrated_task_id INTEGER",
             "ALTER TABLE reminders ADD COLUMN IF NOT EXISTS notify_interval INTEGER DEFAULT 1440",
             "ALTER TABLE reminders ADD COLUMN IF NOT EXISTS last_notified_at TIMESTAMP",
             # multi_type ilgari kodda qattiq yozilgan edi (MULTI_TYPE_DEPARTMENT_IDS={4}) —
@@ -416,6 +420,17 @@ def _init_database(app):
             except Exception as e:
                 db.session.rollback()
                 print(f"Migratsiya xatosi: {str(e)[:120]}")
+
+        # Eski kunlik qo'shimcha hisobotlar → vazifa. Belgilanganlari qayta
+        # yaratilmaydi, shuning uchun har restartda bezarar va tez.
+        try:
+            from app.services.work_log_migration import migrate_work_logs_to_tasks
+            moved = migrate_work_logs_to_tasks()
+            if moved:
+                print(f"Kunlik hisobotlar vazifaga o'tkazildi: {moved} ta")
+        except Exception as e:
+            db.session.rollback()
+            print(f"Kunlik hisobotlarni o'tkazishda xato: {str(e)[:160]}")
 
         if not User.query.filter(User.role.in_(['admin', 'superadmin'])).first():
             db.session.add(User(
