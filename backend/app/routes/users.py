@@ -31,9 +31,12 @@ def _scoped_query(scope):
 
 
 def _serialize(user, role, me, scope):
-    """Parol va ro'yxatdan o'tish havolasi faqat shu xodimni boshqara
-    oladigan rahbarga ko'rinadi (o'zidan past darajadagi, o'z ko'lamidagi)."""
-    return user.to_dict(with_secrets=can_manage_user(role, me, scope, user))
+    """Ro'yxatdan o'tish havolasi faqat shu xodimni boshqara oladigan
+    rahbarga ko'rinadi (o'zidan past darajadagi, o'z ko'lamidagi).
+    Ochiq parol esa faqat Bosh Administratorga — boshqarma va bo'lim
+    rahbarlari xodim parolini ko'rmaydi."""
+    return user.to_dict(with_secrets=can_manage_user(role, me, scope, user),
+                        with_password=(role == 'superadmin'))
 
 
 @users_bp.route('', methods=['GET'])
@@ -110,6 +113,13 @@ def create_user():
     if new_role not in ROLES:
         return jsonify({'error': "Noto'g'ri rol"}), 400
 
+    # Login/parolni faqat Bosh Administrator beradi. Boshqa rahbarlar
+    # xodimga ro'yxatdan o'tish havolasini yuboradi — parolni xodim o'zi
+    # o'rnatadi va uni hech kim ko'rmaydi.
+    if (login or password) and role != 'superadmin':
+        return jsonify({'error': "Login va parolni faqat Bosh Administrator beradi. "
+                                 "Xodimga ro'yxatdan o'tish havolasini yuboring"}), 403
+
     # Boshqarma rahbari faqat o'z boshqarmasiga va faqat o'zidan past rolda
     # xodim qo'sha oladi; bo'lim ham uning boshqarmasidan bo'lishi shart
     if role == 'admin':
@@ -175,7 +185,8 @@ def create_user():
               details=f"role={user.role}, tab={user.tab_number}")
     db.session.commit()
     # Yaratuvchi rahbar ro'yxatdan o'tish havolasini darhol nusxalay olsin
-    return jsonify(user.to_dict(with_secrets=True)), 201
+    return jsonify(user.to_dict(with_secrets=True,
+                                with_password=(role == 'superadmin'))), 201
 
 
 @users_bp.route('/<int:user_id>', methods=['PUT'])
@@ -219,6 +230,9 @@ def update_user(user_id):
             return jsonify({'error': 'Bu login allaqachon mavjud'}), 400
         user.login = text('login')
     if data.get('password'):
+        # Parolni faqat Bosh Administrator o'zgartiradi
+        if role != 'superadmin':
+            return jsonify({'error': "Parolni faqat Bosh Administrator o'zgartira oladi"}), 403
         password_error = validate_password(data['password'])
         if password_error:
             return jsonify({'error': password_error}), 400

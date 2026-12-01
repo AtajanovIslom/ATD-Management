@@ -15,7 +15,10 @@ const TOP_ROLES = ['superadmin', 'director', 'deputy_director']
 
 export default function ManageUsers() {
   const { t } = useI18n()
-  const { can, isAdmin } = useAuth()
+  const { can, isAdmin, user: me } = useAuth()
+  // Parolni ko'rish va o'zgartirish — faqat Bosh Administrator (backend ham
+  // tekshiradi). Boshqa rahbarlar xodimga ro'yxatdan o'tish havolasini beradi.
+  const canSetPassword = me?.role === 'superadmin'
   // Xodim qo'shish — superadmin/direksiya, hamda "Xodim qo'shish" huquqi
   // berilgan rahbar (backend ham tekshiradi)
   const canCreate = can('user.create')
@@ -191,7 +194,7 @@ export default function ManageUsers() {
 
   const toggleCollapse = (key) => setCollapsed(prev => ({ ...prev, [key]: !prev[key] }))
 
-  const tableProps = { t, showPasswords, copiedId, togglePassword, copyLink, openEdit, handleDelete, openVacation, removeVacation }
+  const tableProps = { t, canSetPassword, showPasswords, copiedId, togglePassword, copyLink, openEdit, handleDelete, openVacation, removeVacation }
 
   return (
     <div>
@@ -378,19 +381,25 @@ export default function ManageUsers() {
                 <input className="form-input" type="email" value={form.email}
                   onChange={e => setForm({ ...form, email: e.target.value })} />
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              {/* Login/parol faqat Bosh Administratorga. Boshqa rahbar yangi
+                  xodimga ro'yxatdan o'tish havolasini beradi */}
+              {(canSetPassword || editUser) && (
+              <div style={{ display: 'grid', gridTemplateColumns: canSetPassword ? '1fr 1fr' : '1fr', gap: 12 }}>
                 <div className="form-group">
                   <label>{t('users.field.login')}</label>
                   <input className="form-input" value={form.login}
                     onChange={e => setForm({ ...form, login: e.target.value })} />
                 </div>
+                {canSetPassword && (
                 <div className="form-group">
                   <label>{editUser ? t('users.field.newPassword') : t('users.field.password')}</label>
                   <input className="form-input" type="text" value={form.password}
                     onChange={e => setForm({ ...form, password: e.target.value })}
                     placeholder={editUser ? t('users.field.password.keep') : t('users.field.password.hint')} />
                 </div>
+                )}
               </div>
+              )}
               <div className="modal-actions">
                 <button type="button" className="btn btn-outline" onClick={() => setShowModal(false)}>{t('btn.cancel')}</button>
                 <button type="submit" className="btn btn-primary" disabled={loading}>
@@ -405,7 +414,7 @@ export default function ManageUsers() {
   )
 }
 
-function UserTable({ t, users, showPasswords, copiedId, togglePassword, copyLink, openEdit, handleDelete, openVacation, removeVacation }) {
+function UserTable({ t, canSetPassword, users, showPasswords, copiedId, togglePassword, copyLink, openEdit, handleDelete, openVacation, removeVacation }) {
   const { formatDate } = useI18n()
   const vacColor = (type) => (
     type === 'annual' ? '#3b82f6'   // ko'k
@@ -424,7 +433,7 @@ function UserTable({ t, users, showPasswords, copiedId, togglePassword, copyLink
           <th>{t('users.th.position')}</th>
           <th>{t('users.th.tab')}</th>
           <th>{t('users.th.login')}</th>
-          <th>{t('users.th.password')}</th>
+          {canSetPassword && <th>{t('users.th.password')}</th>}
           <th>{t('field.actions')}</th>
         </tr>
       </thead>
@@ -454,8 +463,9 @@ function UserTable({ t, users, showPasswords, copiedId, togglePassword, copyLink
             {u.login ? (
               <>
                 <td><code>{u.login}</code></td>
+                {canSetPassword && (
                 <td>
-                  {/* Parol faqat shu xodimni boshqara oladigan rahbarga keladi */}
+                  {/* Ochiq parol faqat Bosh Administratorga keladi */}
                   {'plain_password' in u ? (
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                       <code>{showPasswords[u.id] ? (u.plain_password || '***') : '••••••'}</code>
@@ -466,9 +476,10 @@ function UserTable({ t, users, showPasswords, copiedId, togglePassword, copyLink
                     </span>
                   ) : <code>••••••</code>}
                 </td>
+                )}
               </>
             ) : (
-              <td colSpan={2}>
+              <td colSpan={canSetPassword ? 2 : 1}>
                 <span className="badge" style={{ marginRight: 6 }}>{t('users.notRegistered')}</span>
                 {u.registration_token && (
                   <button className="btn btn-outline btn-sm" style={{ padding: '2px 6px', fontSize: 11 }}
@@ -479,10 +490,9 @@ function UserTable({ t, users, showPasswords, copiedId, togglePassword, copyLink
               </td>
             )}
             {/* Boshqarish tugmalari — faqat o'zidan past darajadagi, o'z
-                ko'lamidagi xodimga (backend shu belgini `plain_password`
-                maydoni bilan birga beradi) */}
+                ko'lamidagi xodimga (backend `can_manage` belgisini beradi) */}
             <td style={{ whiteSpace: 'nowrap' }}>
-              {'plain_password' in u && (<>
+              {u.can_manage && (<>
               {u.active_vacation ? (
                 <button className="btn btn-outline btn-sm" onClick={() => removeVacation(u)}
                   title={t('vac.cancelTitle')} style={{ marginRight: 4, color: '#f59e0b' }}>

@@ -821,14 +821,17 @@ class User(db.Model):
 
     managed_department = db.relationship('Department', foreign_keys=[department_id], lazy=True)
 
-    def to_dict(self, with_secrets=False):
+    def to_dict(self, with_secrets=False, with_password=False):
         """Xodim ma'lumotlari.
 
         Parol va ro'yxatdan o'tish tokeni standart holatda QAYTARILMAYDI —
         ilgari ular har javobda bor edi va `/users/workers` orqali oddiy
-        xodim ham barchaning parolini ko'ra olardi. `with_secrets=True`
-        faqat xodimni boshqarish huquqi tekshirilgan joyda beriladi
-        (routes/users.py).
+        xodim ham barchaning parolini ko'ra olardi.
+          with_secrets  — ro'yxatdan o'tish havolasi va boshqarish belgisi;
+                          xodimni boshqara oladigan rahbarga (routes/users.py)
+          with_password — ochiq parol; FAQAT Bosh Administratorga. Boshqa
+                          rahbarlar (boshqarma/bo'lim) parolni ko'rmaydi va
+                          o'zgartira olmaydi.
         """
         div = self.division
         dept = self.managed_department
@@ -862,8 +865,11 @@ class User(db.Model):
             'created_at': self.created_at.isoformat() if self.created_at else None,
         }
         if with_secrets:
-            data['plain_password'] = self.plain_password or ''
             data['registration_token'] = self.registration_token
+            # Frontend boshqarish tugmalarini shu belgiga qarab ko'rsatadi
+            data['can_manage'] = True
+        if with_password:
+            data['plain_password'] = self.plain_password or ''
         return data
 
     def to_brief(self):
