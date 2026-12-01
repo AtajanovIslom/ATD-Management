@@ -284,17 +284,18 @@ def public_history_by_tabel(tabel_num):
 # ICHKI — TIZIM ICHIDA
 # =========================================================================
 
-def _visible_categories(role, dept_id, user_id):
+def _visible_categories(role, dept_id, div_id, user_id):
     """Rahbar/xodim ko'ra oladigan toifalar: None — hammasi.
 
-    Boshqarma rahbari — boshqarmasidagi xodimlarga berilgan toifalar,
-    qolganlar — faqat o'ziga berilganlari.
+    Boshqarma rahbari — boshqarmasidagi, bo'lim rahbari — bo'limidagi
+    xodimlarga berilgan toifalar (+ o'ziniki); qolganlar — faqat o'ziga
+    berilganlari. Rahbarning o'zida toifa bo'lmasa ham xodimlari toifasining
+    navbatini ko'radi va taqsimlay oladi.
     """
     if role in FULL_ACCESS_ROLES:
         return None
-    if role == 'admin':
-        member_ids = dept_user_ids(dept_id) if dept_id else set()
-        member_ids.add(user_id)
+    if role in ('admin', 'department_admin'):
+        member_ids = _team_ids(role, dept_id, div_id, user_id)
         cats = set()
         for u in User.query.filter(User.id.in_(member_ids)).all():
             cats.update(interactive_categories_for(u))
@@ -329,7 +330,7 @@ def _list_scope_filter(q, role, dept_id, div_id, user_id):
     """
     if role in FULL_ACCESS_ROLES:
         return q
-    cats = _visible_categories(role, dept_id, user_id) or set()
+    cats = _visible_categories(role, dept_id, div_id, user_id) or set()
     conds = [
         InteractiveRequest.assigned_to == user_id,
         db.and_(InteractiveRequest.assigned_to.is_(None),
@@ -364,7 +365,7 @@ def _view_filter(q, role, dept_id, div_id, user_id):
 
 def _work_scope_parts(role, dept_id, div_id, user_id):
     """`_in_work_scope` uchun bir marta hisoblanadigan qismlar."""
-    cats = _visible_categories(role, dept_id, user_id) or set()
+    cats = _visible_categories(role, dept_id, div_id, user_id) or set()
     team = _team_ids(role, dept_id, div_id, user_id) if role in ('admin', 'department_admin') else set()
     return cats, team
 
@@ -404,8 +405,8 @@ def _work_request(req_id, role, dept_id, div_id, user_id):
 @jwt_required()
 def my_categories():
     """Joriy xodim ishlaydigan toifalar — "Ariza yaratish" oynasi uchun"""
-    role, dept_id, _ = get_scope(get_jwt())
-    cats = _visible_categories(role, dept_id, int(get_jwt_identity()))
+    role, dept_id, div_id = get_scope(get_jwt())
+    cats = _visible_categories(role, dept_id, div_id, int(get_jwt_identity()))
     q = ServiceDepartment.query
     if cats is not None:
         q = q.filter(ServiceDepartment.id.in_(cats))
@@ -618,7 +619,7 @@ def walkin_create():
     if not dept.allow_walkin:
         return jsonify({'error': f"«{dept.name}» arizalari faqat API orqali qabul qilinadi"}), 400
 
-    cats = _visible_categories(role, dept_id, user_id)
+    cats = _visible_categories(role, dept_id, div_id, user_id)
     if cats is not None and dept.id not in cats:
         return jsonify({'error': "Bu toifadagi arizalar bilan ishlash huquqingiz yo'q"}), 403
 
@@ -716,7 +717,7 @@ def assignable_workers():
     """
     role, dept_id, div_id = get_scope(get_jwt())
     user_id = int(get_jwt_identity())
-    cats = _visible_categories(role, dept_id, user_id)
+    cats = _visible_categories(role, dept_id, div_id, user_id)
 
     if request.args.get('request_id'):
         r = _visible_request(int(request.args['request_id']), role, dept_id, div_id, user_id)
@@ -851,10 +852,8 @@ def _can_review(role, dept_id, div_id, user_id, req):
     """
     if role in FULL_ACCESS_ROLES:
         return True
-    # O'ziga biriktirilgan arizani rahbar o'zi tasdiqlay olmaydi —
-    # vazifa va loyiha bosqichidagi qoida bilan bir xil
-    if req.assigned_to == user_id:
-        return False
+    # Rahbar o'zi bajargan arizani o'zi tasdiqlaydi — bo'limda boshqa
+    # ijrochi bo'lmasa ariza unga tushadi va yakunlovchi ham o'zi
     if role in ('admin', 'department_admin'):
         return req.assigned_to in _team_ids(role, dept_id, div_id, user_id)
     return False

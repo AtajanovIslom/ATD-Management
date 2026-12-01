@@ -102,8 +102,8 @@ DEFAULT_ROLE_PAGES = {
 # uning qatori har doim to'liq va tahrirlanmaydi.
 LOCKED_ROLES = ('superadmin',)
 
-# Rol berishda interaktiv ariza toifasi berilgan xodimlarga matritsadan
-# qat'i nazar ochiladigan sahifa.
+# Interaktiv ariza toifasi berilgan xodimlarga — va xodimlarida toifa bor
+# rahbarlarga (boshqarma/bo'lim) — matritsadan qat'i nazar ochiladigan sahifa.
 SERVICE_PROVIDER_PAGES = ('interactive_requests',)
 
 
@@ -196,8 +196,9 @@ def allowed_pages_for_user(user):
     """Aniq xodim ko'ra oladigan sahifalar.
 
     Tartib: shaxsiy sozlama (user_pages) → roldagi qiymat (role_pages) →
-    standart qiymat. Xodimga rol berishda interaktiv ariza toifasi
-    berilgan bo'lsa, arizalar sahifasi har qanday holatda ochiladi.
+    standart qiymat. Xodimning o'zida yoki (rahbar bo'lsa) xodimlarida
+    interaktiv ariza toifasi bo'lsa, arizalar sahifasi har qanday holatda
+    ochiladi — rahbar xodimlari arizalarini ko'rishi va tasdiqlashi uchun.
     """
     if user is None:
         return []
@@ -207,7 +208,7 @@ def allowed_pages_for_user(user):
     override = user_page_override(user.id)
     pages = override if override is not None else allowed_pages(user.role)
 
-    if interactive_categories_for(user):
+    if interactive_categories_in_scope(user):
         pages = _sorted_pages(list(pages) + list(SERVICE_PROVIDER_PAGES))
     return list(pages)
 
@@ -264,6 +265,22 @@ def interactive_categories_for(user):
         return []
     valid = set(_all_category_ids())
     return sorted({int(c) for c in cats if str(c).isdigit() and int(c) in valid})
+
+
+def interactive_categories_in_scope(user):
+    """Xodimning o'zi va (rahbar bo'lsa) ko'lamidagi xodimlar ishlaydigan
+    toifalar. Bo'lim/boshqarma rahbari o'zida toifa bo'lmasa ham xodimlari
+    toifasi bo'yicha arizalar sahifasini oladi (allowed_pages_for_user)."""
+    from app.models import User
+    if user is None:
+        return []
+    cats = set(interactive_categories_for(user))
+    if user.role in ('admin', 'department_admin'):
+        ids = scope_user_ids(user.role, user.department_id, user.division_id, user.id)
+        for u in User.query.filter(User.id.in_(ids), User.is_active.is_(True),
+                                   User.interactive_categories.isnot(None)).all():
+            cats.update(interactive_categories_for(u))
+    return sorted(cats)
 
 
 def interactive_holder_ids(category_id):
