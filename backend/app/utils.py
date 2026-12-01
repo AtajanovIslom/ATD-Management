@@ -212,6 +212,24 @@ def allowed_pages_for_user(user):
     return list(pages)
 
 
+def page_granted(user, page_key):
+    """Sahifa xodimga matritsa orqali ATAYIN berilganmi.
+
+    `allowed_pages_for_user` dan farqi: interaktiv ariza toifasi tufayli
+    o'zi qo'shiladigan sahifa (SERVICE_PROVIDER_PAGES) hisobga olinmaydi.
+    Interaktiv arizalarda shu orqali "ko'rish" va "bajarish" ajratiladi:
+    sahifa rol/shaxsiy matritsada berilgan rahbar barcha arizalarni ko'radi,
+    toifa berilgan ijrochi esa faqat o'z toifasini.
+    """
+    if user is None:
+        return False
+    if user.role in LOCKED_ROLES:
+        return True
+    override = user_page_override(user.id)
+    pages = override if override is not None else allowed_pages(user.role)
+    return page_key in pages
+
+
 # =========================================================================
 # INTERAKTIV ARIZA TOIFALARI
 #

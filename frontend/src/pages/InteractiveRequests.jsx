@@ -122,8 +122,11 @@ export default function InteractiveRequests() {
   }
 
   const isMine = (r) => r.assigned_to === user?.id
+  // Sahifa ruxsati bor rahbar barcha arizalarni ko'radi, lekin amal faqat
+  // o'z ish doirasidagi (toifa/ko'lam) arizada — backend `can_act` beradi
+  const canAct = (r) => r.can_act !== false
   // Navbatdagi ariza — hali hech kimga biriktirilmagan, kim birinchi olsa
-  const isQueued = (r) => r.status === 'new' && !r.assigned_to
+  const isQueued = (r) => r.status === 'new' && !r.assigned_to && canAct(r)
 
   // "Qabul qilish" — arizani bajarishni o'ziga olish
   const acceptReq = async (req) => {
@@ -343,10 +346,12 @@ export default function InteractiveRequests() {
 /* -------------------------- Ariza tafsilotlari -------------------------- */
 
 function RequestDetail({ r, isMine, isAnyAdmin, isAdmin, userId, onClose, onAction, onAccept, busy, onApprove, onEdit, onDelete, t, fmt }) {
-  const canEdit = isAnyAdmin && r.status !== 'completed' && r.status !== 'rejected'
+  // Ish doirasidan tashqaridagi ariza faqat ko'riladi (backend `can_act`)
+  const canAct = r.can_act !== false
+  const canEdit = canAct && isAnyAdmin && r.status !== 'completed' && r.status !== 'rejected'
   // Rahbar har qanday ochiq arizani, xodim — navbatdagi yoki o'zinikini
   // (o'zi olishi yoki hamkasbiga berishi uchun) yuklay oladi
-  const canAssign = r.status !== 'completed' && r.status !== 'rejected' && (
+  const canAssign = canAct && r.status !== 'completed' && r.status !== 'rejected' && (
     isAnyAdmin || (['new', 'in_progress'].includes(r.status) && (!r.assigned_to || r.assigned_to === userId))
   )
   // Tarixdan oxirgi "uzatish" yozuvini topamiz — ariza sizga peer bo'lim
@@ -367,6 +372,20 @@ function RequestDetail({ r, isMine, isAnyAdmin, isAdmin, userId, onClose, onActi
         </div>
         <button className="btn btn-outline btn-sm" onClick={onClose}>✕</button>
       </div>
+
+      {!canAct && (
+        <div style={{
+          padding: 10, marginBottom: 12,
+          background: 'rgba(245,158,11,0.08)',
+          border: '1px solid #f59e0b', borderRadius: 6,
+          fontSize: 13,
+        }}>
+          👁 <strong>{t('ir.viewOnly')}</strong>
+          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
+            {t('ir.viewOnly.hint')}
+          </div>
+        </div>
+      )}
 
       {isTransferredToMe && (
         <div style={{
@@ -478,13 +497,13 @@ function RequestDetail({ r, isMine, isAnyAdmin, isAdmin, userId, onClose, onActi
           </button>
         )}
 
-        {(isMine || isAnyAdmin) && r.status === 'in_progress' && (
+        {canAct && (isMine || isAnyAdmin) && r.status === 'in_progress' && (
           <button className="btn btn-primary" onClick={() => onAction('submit_review', r)}>
             {t('ir.action.done')}
           </button>
         )}
 
-        {isAnyAdmin && r.status === 'pending_review' && (
+        {canAct && isAnyAdmin && r.status === 'pending_review' && (
           <>
             <button className="btn btn-primary" onClick={() => onApprove(r)}>
               {t('ir.action.approve')}
@@ -495,14 +514,14 @@ function RequestDetail({ r, isMine, isAnyAdmin, isAdmin, userId, onClose, onActi
           </>
         )}
 
-        {(isAnyAdmin
+        {canAct && (isAnyAdmin
           ? r.status !== 'completed' && r.status !== 'rejected'
           : isMine && ['new', 'in_progress'].includes(r.status)) && (
           <button className="btn btn-danger" onClick={() => onAction('reject', r)}>
             {t('ir.action.reject')}
           </button>
         )}
-        {isAdmin && (
+        {canAct && isAdmin && (
           <button className="btn btn-danger" onClick={() => onDelete(r)}
             title={t('ir.action.delete.title')}>
             {t('ir.action.delete')}

@@ -140,4 +140,8 @@ export default {
   'isa.type.placeholder': "Masalan: Yorug'lik tarmog'ini ta'mirlash",
   'isa.type.delete.confirm': "\"{name}\" xizmat turini o'chirmoqchimisiz?",
   'isa.field.name': 'Nomi *',
+
+  // Ish doirasidan tashqaridagi ariza — faqat ko'rish
+  'ir.viewOnly': "Faqat ko'rish",
+  'ir.viewOnly.hint': "Bu ariza sizning ish doirangizda emas: toifasi sizga yoki boshqarmangiz xodimlariga berilmagan. Amallar faqat o'z toifangizdagi va o'z xodimlaringizga biriktirilgan arizalarda.",
 }

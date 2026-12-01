@@ -140,4 +140,8 @@ export default {
   'isa.type.placeholder': 'Например: Ремонт осветительной сети',
   'isa.type.delete.confirm': 'Удалить вид услуги «{name}»?',
   'isa.field.name': 'Название *',
+
+  // Ish doirasidan tashqaridagi ariza — faqat ko'rish
+  'ir.viewOnly': 'Только просмотр',
+  'ir.viewOnly.hint': 'Эта заявка вне вашей рабочей области: её категория не назначена вам или сотрудникам вашего управления. Действия доступны только по заявкам своей категории и своих сотрудников.',
 }

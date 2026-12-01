@@ -37,7 +37,7 @@ from app.models import (
 from app.utils import (
     is_admin_or_above, log_audit, fetch_employee_from_isup,
     get_scope, div_user_ids, dept_user_ids, WORKER_ROLES, FULL_ACCESS_ROLES,
-    interactive_categories_for, interactive_holder_ids,
+    interactive_categories_for, interactive_holder_ids, page_granted,
 )
 from app.services import events
 
@@ -341,9 +341,63 @@ def _list_scope_filter(q, role, dept_id, div_id, user_id):
     return q.filter(db.or_(*conds))
 
 
+def _can_view_all(role, user_id):
+    """Barcha arizalarni (ikkala toifa, barcha ijrochilar) ko'rish huquqi.
+
+    "Ko'rish" va "bajarish" alohida: sahifa rol yoki shaxsiy matritsada
+    ATAYIN berilgan rahbar/xodim hamma arizani ko'radi, lekin biriktirish,
+    tasdiqlash va tahrirlash avvalgidek toifa va ko'lam bo'yicha cheklanadi
+    (`_list_scope_filter` — "ish doirasi"). Toifa berilgani uchun sahifa
+    o'zi ochilgan ijrochi esa faqat o'z toifasini ko'radi.
+    """
+    if role in FULL_ACCESS_ROLES:
+        return True
+    return page_granted(User.query.get(user_id), 'interactive_requests')
+
+
+def _view_filter(q, role, dept_id, div_id, user_id):
+    """Ro'yxat/tafsilot/statistika uchun ko'rinish filtri."""
+    if _can_view_all(role, user_id):
+        return q
+    return _list_scope_filter(q, role, dept_id, div_id, user_id)
+
+
+def _work_scope_parts(role, dept_id, div_id, user_id):
+    """`_in_work_scope` uchun bir marta hisoblanadigan qismlar."""
+    cats = _visible_categories(role, dept_id, user_id) or set()
+    team = _team_ids(role, dept_id, div_id, user_id) if role in ('admin', 'department_admin') else set()
+    return cats, team
+
+
+def _in_work_scope(r, role, user_id, cats, team):
+    """`_list_scope_filter` ning Python ko'rinishi — ariza ustida amal
+    bajarish mumkinmi (frontend `can_act` shunga qaraydi)."""
+    if role in FULL_ACCESS_ROLES:
+        return True
+    if r.assigned_to == user_id:
+        return True
+    if r.assigned_to is None and r.department_id in cats:
+        return True
+    return r.assigned_to in team
+
+
 def _visible_request(req_id, role, dept_id, div_id, user_id):
+    """Ish doirasidagi ariza (amal bajarish uchun), bo'lmasa None."""
     q = _list_scope_filter(InteractiveRequest.query, role, dept_id, div_id, user_id)
     return q.filter(InteractiveRequest.id == req_id).first()
+
+
+def _work_request(req_id, role, dept_id, div_id, user_id):
+    """(ariza, xato-javob). Ariza ko'rinadi-yu ish doirasida bo'lmasa —
+    403 bilan tushunarli xabar (ilgari 404 "topilmadi" chiqardi)."""
+    r = _visible_request(req_id, role, dept_id, div_id, user_id)
+    if r is not None:
+        return r, None
+    seen = _view_filter(InteractiveRequest.query, role, dept_id, div_id, user_id) \
+        .filter(InteractiveRequest.id == req_id).first()
+    if seen is not None:
+        return None, (jsonify({'error': "Bu ariza sizning ish doirangizda emas — faqat ko'rish mumkin"}), 403)
+    return None, (jsonify({'error': 'Ariza topilmadi'}), 404)
 
 
 @interactive_req_bp.route('/my-categories', methods=['GET'])
@@ -367,7 +421,7 @@ def list_requests():
     if assign_backlog_to_sole_workers():
         db.session.commit()
 
-    q = _list_scope_filter(InteractiveRequest.query, role, dept_id, div_id, user_id)
+    q = _view_filter(InteractiveRequest.query, role, dept_id, div_id, user_id)
 
     for param, col in [
         ('status', InteractiveRequest.status),
@@ -380,7 +434,13 @@ def list_requests():
             q = q.filter(col == val)
 
     reqs = q.order_by(InteractiveRequest.created_at.desc()).all()
-    return jsonify([r.to_dict() for r in reqs])
+    cats, team = _work_scope_parts(role, dept_id, div_id, user_id)
+    out = []
+    for r in reqs:
+        d = r.to_dict()
+        d['can_act'] = _in_work_scope(r, role, user_id, cats, team)
+        out.append(d)
+    return jsonify(out)
 
 
 @interactive_req_bp.route('/<int:req_id>', methods=['GET'])
@@ -389,10 +449,14 @@ def get_request(req_id):
     # Ro'yxatdagi ko'rinish qoidasi bilan bir xil — ilgari ID bo'yicha har
     # kim istalgan arizani (telefon raqami va izohlari bilan) ocha olardi
     role, dept_id, div_id = get_scope(get_jwt())
-    r = _visible_request(req_id, role, dept_id, div_id, int(get_jwt_identity()))
+    user_id = int(get_jwt_identity())
+    r = _view_filter(InteractiveRequest.query, role, dept_id, div_id, user_id) \
+        .filter(InteractiveRequest.id == req_id).first()
     if r is None:
         return jsonify({'error': 'Ariza topilmadi'}), 404
     d = r.to_dict()
+    cats, team = _work_scope_parts(role, dept_id, div_id, user_id)
+    d['can_act'] = _in_work_scope(r, role, user_id, cats, team)
     d['history'] = [h.to_public() for h in r.history]
     return jsonify(d)
 
@@ -405,9 +469,9 @@ def delete_request(req_id):
     if not is_admin_or_above(role):
         return jsonify({'error': "Ruxsat yo'q"}), 403
 
-    r = _visible_request(req_id, role, dept_id, div_id, int(get_jwt_identity()))
-    if r is None:
-        return jsonify({'error': 'Ariza topilmadi'}), 404
+    r, err = _work_request(req_id, role, dept_id, div_id, int(get_jwt_identity()))
+    if err:
+        return err
     label = f"{r.tabel_num} — {', '.join(t.name for t in r.types)}"
     events.interactive_deleted(r.id)
     db.session.delete(r)
@@ -431,9 +495,9 @@ def edit_request(req_id):
 
     if not (is_admin_or_above(role) or role == 'department_admin'):
         return jsonify({'error': "Ruxsat yo'q"}), 403
-    r = _visible_request(req_id, role, dept_id, div_id, user_id)
-    if r is None:
-        return jsonify({'error': 'Ariza topilmadi'}), 404
+    r, err = _work_request(req_id, role, dept_id, div_id, user_id)
+    if err:
+        return err
 
     if r.status in ('completed', 'rejected'):
         return jsonify({'error': "Yakunlangan arizani tahrirlab bo'lmaydi"}), 400
@@ -687,9 +751,9 @@ def assign(req_id):
     role, dept_id, div_id = get_scope(get_jwt())
     user_id = int(get_jwt_identity())
 
-    r = _visible_request(req_id, role, dept_id, div_id, user_id)
-    if r is None:
-        return jsonify({'error': 'Ariza topilmadi'}), 404
+    r, err = _work_request(req_id, role, dept_id, div_id, user_id)
+    if err:
+        return err
     if r.status in ('completed', 'rejected'):
         return jsonify({'error': "Yakunlangan arizani qayta biriktirib bo'lmaydi"}), 400
     if not _can_assign(role, user_id, r):
@@ -748,15 +812,18 @@ def assign(req_id):
 @jwt_required()
 def submit_review(req_id):
     """Xodim: 'Bajarildi' — rahbarqa tekshirish uchun yuboradi (status → pending_review)"""
+    role, dept_id, div_id = get_scope(get_jwt())
     user_id = int(get_jwt_identity())
     actor = User.query.get(user_id)
-    r = InteractiveRequest.query.get_or_404(req_id)
+    # Faqat ish doirasidagi ariza — ilgari ID bo'yicha istalgan ariza olinardi
+    r, err = _work_request(req_id, role, dept_id, div_id, user_id)
+    if err:
+        return err
 
     if r.status != 'in_progress':
         return jsonify({'error': "Faqat 'Ishlash jarayonida' bo'lgan arizani yuborish mumkin"}), 400
 
     # Faqat biriktirilgan xodim yoki admin yubora oladi
-    role = get_jwt().get('role', '')
     if r.assigned_to != user_id and not is_admin_or_above(role):
         return jsonify({'error': "Bu ariza sizga biriktirilmagan"}), 403
 
@@ -784,6 +851,10 @@ def _can_review(role, dept_id, div_id, user_id, req):
     """
     if role in FULL_ACCESS_ROLES:
         return True
+    # O'ziga biriktirilgan arizani rahbar o'zi tasdiqlay olmaydi —
+    # vazifa va loyiha bosqichidagi qoida bilan bir xil
+    if req.assigned_to == user_id:
+        return False
     if role in ('admin', 'department_admin'):
         return req.assigned_to in _team_ids(role, dept_id, div_id, user_id)
     return False
@@ -895,7 +966,7 @@ def stats_summary():
     role, dept_id, div_id = get_scope(get_jwt())
     user_id = int(get_jwt_identity())
 
-    base = _list_scope_filter(InteractiveRequest.query, role, dept_id, div_id, user_id)
+    base = _view_filter(InteractiveRequest.query, role, dept_id, div_id, user_id)
 
     rows = (base.with_entities(InteractiveRequest.status,
                                func.count(InteractiveRequest.id))
