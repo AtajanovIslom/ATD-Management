@@ -351,6 +351,30 @@ def _range_filter(q, d_from, d_to):
     return q.filter(InteractiveRequest.created_at >= start, InteractiveRequest.created_at < end)
 
 
+def _category_arg(args):
+    """`?category=<id>` — toifa filtri (ro'yxat, umumiy va batafsil statistika,
+    eksport uchun umumiy). Bo'sh yoki noto'g'ri qiymat — hammasi."""
+    val = (args.get('category') or '').strip()
+    return int(val) if val.isdigit() else None
+
+
+def _category_filter(q, category_id):
+    if category_id is None:
+        return q
+    return q.filter(InteractiveRequest.department_id == category_id)
+
+
+def _viewable_categories(role, dept_id, div_id, user_id):
+    """Sahifada filtr sifatida taklif qilinadigan toifalar — ko'rinish
+    doirasi bilan bir xil: hammasini ko'radigan rahbar barcha toifalarni,
+    ijrochi / bo'lim rahbari faqat o'z ko'lamidagilarni."""
+    q = ServiceDepartment.query.order_by(ServiceDepartment.id)
+    if not _can_view_all(role, user_id):
+        cats = _visible_categories(role, dept_id, div_id, user_id) or set()
+        q = q.filter(ServiceDepartment.id.in_(cats)) if cats else q.filter(False)
+    return [{'id': c.id, 'name': c.name} for c in q.all()]
+
+
 def _can_view_all(role, user_id):
     """Barcha arizalarni (ikkala toifa, barcha ijrochilar) ko'rish huquqi.
 
@@ -435,6 +459,7 @@ def list_requests():
     if err:
         return jsonify({'error': err}), 400
     q = _range_filter(_view_filter(InteractiveRequest.query, role, dept_id, div_id, user_id), d_from, d_to)
+    q = _category_filter(q, _category_arg(request.args))
 
     for param, col in [
         ('status', InteractiveRequest.status),
@@ -981,6 +1006,7 @@ def stats_summary():
     if err:
         return jsonify({'error': err}), 400
     base = _range_filter(_view_filter(InteractiveRequest.query, role, dept_id, div_id, user_id), d_from, d_to)
+    base = _category_filter(base, _category_arg(request.args))
 
     rows = (base.with_entities(InteractiveRequest.status,
                                func.count(InteractiveRequest.id))
@@ -993,4 +1019,6 @@ def stats_summary():
             k: by_status.get(k, 0)
             for k in ('new', 'in_progress', 'pending_review', 'completed', 'rejected')
         },
+        # Sahifadagi toifa filtri uchun — ko'rinish doirasidagi toifalar
+        'categories': _viewable_categories(role, dept_id, div_id, user_id),
     })

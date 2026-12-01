@@ -157,7 +157,7 @@ export default {
   'pages.saved': "Saqlandi — o'zgarish xodimlar sahifani yangilaganda kuchga kiradi",
   'pages.hint': "Belgini olib tashlasangiz, o'sha rol menyuda bu bandni ko'rmaydi",
   'pages.locked': "Bosh Administrator qatorini o'zgartirib bo'lmaydi",
-  'pages.serviceNote': "Rol berishda interaktiv ariza toifasi berilgan xodimlarga bu sahifa matritsadan qat'i nazar ochiq bo'ladi.",
+  'pages.serviceNote': "Rol berishda interaktiv ariza toifasi berilgan xodimlarga (va xodimlarida toifa bor rahbarlarga) bu sahifa matritsadan qat'i nazar ochiq — faqat o'z toifasi bo'yicha (bajarish). Belgi qo'yilgan xodim esa barcha toifadagi arizalarni va statistikani ko'radi (ko'rish).",
   'pages.noAccess': "Sizning rolingizga hech qanday sahifa ochilmagan. Iltimos, Bosh Administratorga murojaat qiling.",
   'pages.expandHint': "Xodimlar ro'yxatini ochish — har biriga alohida ruxsat berish mumkin",
   'pages.override': 'shaxsiy',
@@ -184,8 +184,17 @@ export default {
   // Roldan tashqari beriladigan qo'shimcha huquqlar
   'roles.field.extraPermissions': "Qo'shimcha huquqlar",
   'roles.extraPermissions.hint': "Roldan qat'i nazar alohida beriladigan huquqlar",
-  'roles.field.interactive': 'Interaktiv arizalar',
-  'roles.interactive.hint': "Xodim faqat belgilangan toifadagi arizalarni ko'radi va bajaradi — toifalar bir-biriga ko'rinmaydi",
+  'roles.field.interactive': 'Interaktiv arizalarni bajarish (toifalar)',
+  'roles.interactive.hint': "Belgilangan toifadagi arizalar xodim navbatiga tushadi va u ularni bajaradi. "
+    + "Rahbarning o'zida toifa bo'lmasa ham, xodimlarida bo'lsa — u ularning arizalarini taqsimlaydi va tasdiqlaydi. "
+    + "Faqat KO'RISH va statistika uchun toifa bermang: «Sahifalar» bo'limida «Interaktiv arizalar» sahifasini oching.",
+  'roles.interactive.viewOn': "👁 «Sahifalar» bo'limida sahifa berilgan — barcha toifadagi arizalarni va statistikani ko'radi, saqlaydi (bajarish faqat toifa bo'yicha).",
+  'roles.interactive.viewOff': "«Sahifalar» bo'limida sahifa berilmagan — faqat o'ziga (yoki xodimlariga) berilgan toifa arizalarini ko'radi.",
+  'roles.chip.view': "👁 Interaktiv arizalar: ko'rish",
+  'roles.chip.viewHint': "Sahifa «Sahifalar» bo'limida berilgan: barcha arizalar va statistika — faqat ko'rish",
+  'roles.chip.catHint': "Shu toifadagi arizalarni bajaradi",
+  'pages.auto': 'toifa orqali',
+  'pages.autoHint': "Belgi qo'yilmagan, lekin xodimga (yoki rahbar xodimlariga) interaktiv ariza toifasi berilgani uchun sahifa ochiq — faqat o'z toifasi bo'yicha. Belgini qo'ysangiz, barcha toifadagi arizalar va statistikani ham ko'radi.",
   'perm.project.edit': 'Loyihani tahrirlash',
   'perm.project.edit.desc': "Loyiha ma'lumotlari va bosqichlarini tahrirlash, "
     + 'bosqich ijrosini qabul qilish va loyihani yakunlash',

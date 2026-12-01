@@ -120,12 +120,33 @@ export function StatsPanel({ stats, loading, t, statusText }) {
         </Section>
       </div>
 
-      <Section title={t('ir.stats.byType')}>
-        <HBars emptyText={t('ir.stats.empty')} rows={by_type.map(ty => ({
-          key: ty.id, label: ty.name, sub: ty.category, total: ty.total, parts: statusParts(ty),
-        }))} />
-        <Legend items={legend} />
-      </Section>
+      {/* Har bir toifa alohida: holatlar, ijrochilar soni, o'rtacha vaqt va
+          shu toifaning xizmat turlari — "Создание учётных записей" ham o'z
+          turlari (1С, EDO IJRO, Почта...) bilan ko'rinadi */}
+      {by_category.map((c, i) => {
+        const color = CAT_COLORS[i % CAT_COLORS.length]
+        const types = by_type.filter(ty => ty.category_id === c.id)
+        const done = c.total ? Math.round((c.completed / c.total) * 100) : 0
+        return (
+          <Section key={c.id} title={`📥 ${c.name}`} style={{ borderLeft: `3px solid ${color}` }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 18px', fontSize: 12, marginBottom: 10 }}>
+              <span><strong style={{ fontSize: 16 }}>{c.total}</strong> {t('ir.stats.cat.requests')}</span>
+              <span style={{ color: STATUS_COLOR.completed }}>{t('ir.stats.completed')}: <strong>{c.completed}</strong> · {done}%</span>
+              <span style={{ color: STATUS_COLOR.in_progress }}>{t('ir.stats.th.inProgress')}: <strong>{c.in_progress}</strong></span>
+              <span style={{ color: STATUS_COLOR.pending_review }}>{t('ir.stats.th.pending')}: <strong>{c.pending_review}</strong></span>
+              <span style={{ color: STATUS_COLOR.rejected }}>{t('ir.stats.rejected')}: <strong>{c.rejected}</strong></span>
+              <span>{t('ir.stats.kpi.unassigned')}: <strong>{c.unassigned}</strong></span>
+              <span>{t('ir.stats.cat.workers')}: <strong>{c.workers}</strong></span>
+              <span>{t('ir.stats.th.avgHours')}: <strong>{c.avg_hours != null ? c.avg_hours : '—'}</strong></span>
+            </div>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 6 }}>{t('ir.stats.byType')}</div>
+            <HBars emptyText={t('ir.stats.empty')} rows={types.map(ty => ({
+              key: ty.id, label: ty.name, total: ty.total, parts: statusParts(ty),
+            }))} />
+            <Legend items={legend} />
+          </Section>
+        )
+      })}
 
       <Section title={t('ir.stats.byWorker')}>
         {by_worker.length === 0 ? (

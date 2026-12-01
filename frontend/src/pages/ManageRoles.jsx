@@ -426,13 +426,18 @@ function UserRoles() {
               </div>
             )}
 
-            {/* Interaktiv arizalar — har bir toifa alohida beriladi va
-                toifalar bir-biriga ko'rinmaydi */}
+            {/* Interaktiv arizalar — BAJARISH toifa orqali (har bir toifa
+                alohida, toifalar bir-biriga ko'rinmaydi). KO'RISH va statistika
+                esa "Sahifalar" matritsasida beriladi — shu yerda holati ko'rinadi */}
             {categories.length > 0 && (
               <div className="form-group">
                 <label>{t('roles.field.interactive')}</label>
                 <p style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 8 }}>
                   {t('roles.interactive.hint')}
+                </p>
+                <p style={{ fontSize: 11, marginBottom: 8, padding: '6px 8px', borderRadius: 6,
+                  background: 'var(--bg-input)', color: modal.interactive_view ? 'var(--text-primary)' : 'var(--text-muted)' }}>
+                  {modal.interactive_view ? t('roles.interactive.viewOn') : t('roles.interactive.viewOff')}
                 </p>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   {categories.map(c => (
@@ -493,11 +498,18 @@ function UserCard({ u, onEdit, readonly, categoryNames = {} }) {
             </span>
           ))}
           {(u.interactive_categories || []).map(id => (
-            <span key={`ic-${id}`} className="role-chip"
+            <span key={`ic-${id}`} className="role-chip" title={t('roles.chip.catHint')}
               style={{ background: 'rgba(99,102,241,0.12)', color: '#6366f1' }}>
               📥 {categoryNames[id] || id}
             </span>
           ))}
+          {/* Sahifa matritsada berilgan — barcha arizalar va statistikani ko'radi */}
+          {u.interactive_view && (
+            <span className="role-chip" title={t('roles.chip.viewHint')}
+              style={{ background: 'rgba(14,165,233,0.12)', color: '#0ea5e9' }}>
+              {t('roles.chip.view')}
+            </span>
+          )}
         </div>
         <div className="role-user__meta">{u.position || '—'}</div>
       </div>
@@ -569,6 +581,10 @@ function AccessMatrix() {
     }
   }
 
+  // Xodim qatori faqat ATAYIN berilgan sahifalardan boshlanadi: toifa orqali
+  // o'zi ochilgan sahifa (auto_pages) belgisiz, "toifa orqali" yorlig'i bilan
+  const explicitPages = (u) => (u.pages || []).filter(p => !(u.auto_pages || []).includes(p))
+
   const toDraft = (matrix) => {
     const d = {}
     Object.entries(matrix || {}).forEach(([role, keys]) => { d[role] = new Set(keys) })
@@ -582,7 +598,7 @@ function AccessMatrix() {
       setUsersByRole(prev => ({ ...prev, [role]: res.data }))
       setUserDraft(prev => {
         const next = { ...prev }
-        res.data.forEach(u => { next[u.id] = new Set(u.pages) })
+        res.data.forEach(u => { next[u.id] = new Set(explicitPages(u)) })
         return next
       })
       setUserPermDraft(prev => {
@@ -672,7 +688,10 @@ function AccessMatrix() {
   // bitta xodimdan alohida olib bo'lmaydi — buning uchun rol o'zgartiriladi.
   const userCell = (u, key) => {
     if (isPages) {
-      return { checked: u.locked ? true : userSet(u.id).has(key), disabled: !!u.locked, fromRole: false }
+      const checked = u.locked ? true : userSet(u.id).has(key)
+      // Toifa tufayli o'zi ochiq sahifa — belgilanmagan bo'lsa ham xodim ko'radi
+      const auto = !checked && (u.auto_pages || []).includes(key)
+      return { checked, disabled: !!u.locked, fromRole: false, auto }
     }
     const fromRole = (u.role_permissions || []).includes(key)
     return {
@@ -704,6 +723,7 @@ function AccessMatrix() {
           ? {
               ...u,
               pages: payload.pages,
+              auto_pages: payload.auto_pages ?? u.auto_pages,
               has_override: payload.has_override,
               permissions: payload.permissions ?? u.permissions,
               role_permissions: payload.role_permissions ?? u.role_permissions,
@@ -712,7 +732,7 @@ function AccessMatrix() {
       })
       return next
     })
-    setUserDraft(prev => ({ ...prev, [payload.user_id]: new Set(payload.pages) }))
+    setUserDraft(prev => ({ ...prev, [payload.user_id]: new Set(explicitPages(payload)) }))
     if (payload.permissions) {
       setUserPermDraft(prev => ({ ...prev, [payload.user_id]: new Set(payload.permissions) }))
     }
@@ -729,7 +749,7 @@ function AccessMatrix() {
   const changedPermRoles = diffRoles(permDraft, data?.permission_matrix, r => r.perm_locked)
 
   const allUsers = Object.values(usersByRole).flat()
-  const changedUsers = allUsers.filter(u => !u.locked && !setEq(userDraft[u.id], u.pages))
+  const changedUsers = allUsers.filter(u => !u.locked && !setEq(userDraft[u.id], explicitPages(u)))
   const changedPermUsers = allUsers.filter(
     u => !u.perm_locked && !setEq(userPermDraft[u.id], u.permissions || [])
   )
@@ -932,14 +952,14 @@ function ToggleGrid({ columns, state, onToggle, saving, t }) {
   return (
     <div className="access-grid">
       {columns.map(c => {
-        const { checked, disabled, fromRole } = state(c.key)
+        const { checked, disabled, fromRole, auto } = state(c.key)
         const off = disabled || saving
         return (
           <label key={c.key}
             className={'access-toggle'
               + (checked ? ' access-toggle--on' : '')
               + (off ? ' access-toggle--locked' : '')}
-            title={c.desc || c.note || c.label}>
+            title={auto ? t('pages.autoHint') : (c.desc || c.note || c.label)}>
             <input type="checkbox" checked={checked} disabled={off}
               onChange={() => onToggle(c.key)} />
             <span>{c.icon}</span>
@@ -947,6 +967,11 @@ function ToggleGrid({ columns, state, onToggle, saving, t }) {
             {fromRole && (
               <span className="access-toggle__badge" title={t('pages.fromRoleHint')}>
                 {t('pages.fromRole')}
+              </span>
+            )}
+            {auto && (
+              <span className="access-toggle__badge" title={t('pages.autoHint')}>
+                {t('pages.auto')}
               </span>
             )}
           </label>
@@ -1072,17 +1097,23 @@ function MatrixTable(p) {
                       </td>
 
                       {columns.map(c => {
-                        const { checked, disabled, fromRole } = userCell(u, c.key)
+                        const { checked, disabled, fromRole, auto } = userCell(u, c.key)
                         return (
                           <td key={c.key} className="col-cell">
                             <input
                               type="checkbox"
                               checked={checked}
                               disabled={disabled || saving}
-                              title={fromRole ? t('pages.fromRoleHint') : ''}
+                              title={fromRole ? t('pages.fromRoleHint') : (auto ? t('pages.autoHint') : '')}
                               onChange={() => toggleUser(u.id, c.key)}
                               style={{ width: 14, height: 14 }}
                             />
+                            {auto && (
+                              <div className="access-toggle__badge" title={t('pages.autoHint')}
+                                style={{ display: 'inline-block', marginTop: 2 }}>
+                                {t('pages.auto')}
+                              </div>
+                            )}
                           </td>
                         )
                       })}

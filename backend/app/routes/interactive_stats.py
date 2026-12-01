@@ -22,10 +22,11 @@ from flask import request, jsonify, send_file
 from flask_jwt_extended import jwt_required, get_jwt, get_jwt_identity
 from sqlalchemy import func
 
-from app.models import InteractiveRequest, User
+from app.models import InteractiveRequest, ServiceDepartment, User
 from app.utils import get_scope
 from app.services.periods import range_from_args, utc_bounds, to_local, fmt_local
-from app.routes.interactive_requests import interactive_req_bp, _view_filter
+from app.routes.interactive_requests import (interactive_req_bp, _view_filter,
+                                             _category_arg, _category_filter)
 
 STATUSES = ('new', 'in_progress', 'pending_review', 'completed', 'rejected')
 SECTIONS = ('summary', 'timeline', 'categories', 'types', 'workers', 'requests')
@@ -34,6 +35,7 @@ TEXTS = {
     'uz': {
         'title': 'Interaktiv arizalar statistikasi',
         'period': 'Davr', 'all_time': 'Butun davr', 'generated': 'Tuzildi', 'by': 'Tuzuvchi',
+        'all_categories': 'Barcha toifalar',
         'status': {'new': 'Yangi', 'in_progress': 'Ishlash jarayonida',
                    'pending_review': 'Tasdiqlash kutilmoqda', 'completed': 'Yakunlandi',
                    'rejected': 'Rad etildi'},
@@ -56,7 +58,7 @@ TEXTS = {
             'avg_completion': 'O\'rtacha bajarish vaqti (tushganidan yakunigacha), soat',
             'avg_work': 'O\'rtacha ish vaqti (biriktirilganidan yakunigacha), soat',
             'returned_total': 'Qaytarilgan arizalar', 'unassigned': 'Biriktirilmagan',
-            'weekday': 'Hafta kuni',
+            'weekday': 'Hafta kuni', 'worker_count': 'Ijrochilar soni',
         },
         'weekday': ['Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba', 'Yakshanba'],
         'empty': 'Ma\'lumot yo\'q',
@@ -64,6 +66,7 @@ TEXTS = {
     'ru': {
         'title': 'Статистика интерактивных заявок',
         'period': 'Период', 'all_time': 'За всё время', 'generated': 'Сформировано', 'by': 'Составил',
+        'all_categories': 'Все категории',
         'status': {'new': 'Новая', 'in_progress': 'В работе',
                    'pending_review': 'Ожидает подтверждения', 'completed': 'Завершена',
                    'rejected': 'Отклонена'},
@@ -86,7 +89,7 @@ TEXTS = {
             'avg_completion': 'Среднее время выполнения (от поступления до завершения), ч',
             'avg_work': 'Среднее рабочее время (от назначения до завершения), ч',
             'returned_total': 'Возвращённые заявки', 'unassigned': 'Не назначено',
-            'weekday': 'День недели',
+            'weekday': 'День недели', 'worker_count': 'Исполнителей',
         },
         'weekday': ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'],
         'empty': 'Нет данных',
@@ -214,13 +217,23 @@ def compute_stats(rows, d_from, d_to):
 
         c = cats.setdefault(r.department_id, {
             'id': r.department_id, 'name': r.department.name if r.department else '—',
-            'total': 0, **_empty_counts()})
+            'total': 0, 'returned': 0, 'unassigned': 0, '_hours': [], '_workers': set(),
+            **_empty_counts()})
         bump(c, r)
+        if (r.return_count or 0) > 0:
+            c['returned'] += 1
+        if r.assigned_to is None:
+            c['unassigned'] += 1
+        else:
+            c['_workers'].add(r.assigned_to)
+        if st == 'completed':
+            c['_hours'].append(_hours(r.assigned_at or r.created_at, r.completed_at))
 
         for t in (r.types or []):
             tb = types.setdefault(t.id, {
                 'id': t.id, 'name': t.name,
                 'category': r.department.name if r.department else '—',
+                'category_id': r.department_id,
                 'total': 0, **_empty_counts()})
             bump(tb, r)
 
@@ -238,6 +251,9 @@ def compute_stats(rows, d_from, d_to):
 
     for w in workers.values():
         w['avg_hours'] = _avg(w.pop('_hours'))
+    for c in cats.values():
+        c['avg_hours'] = _avg(c.pop('_hours'))
+        c['workers'] = len(c.pop('_workers'))
 
     total = len(rows)
     return {
@@ -265,8 +281,9 @@ def compute_stats(rows, d_from, d_to):
     }
 
 
-def _load_rows(d_from, d_to):
+def _load_rows(d_from, d_to, category_id=None):
     q = _apply_range(_scoped_query(), d_from, d_to)
+    q = _category_filter(q, category_id)
     return q.order_by(InteractiveRequest.created_at.desc()).all()
 
 
@@ -276,7 +293,7 @@ def stats_detail():
     d_from, d_to, err = range_from_args(request.args)
     if err:
         return jsonify({'error': err}), 400
-    rows = _load_rows(d_from, d_to)
+    rows = _load_rows(d_from, d_to, _category_arg(request.args))
     return jsonify(compute_stats(rows, d_from, d_to))
 
 
@@ -343,12 +360,18 @@ def build_tables(stats, rows, sections, tx):
                 b['new'], b['rejected'], _pct(b['total'], total)]
 
     if 'categories' in sections:
-        body = [[c['name'], *status_vals(c)] for c in stats['by_category']]
-        tables.append((tx['sec']['categories'], [col['category'], *status_cols], body))
+        body = [[c['name'], *status_vals(c), c['returned'], c['unassigned'], c['workers'],
+                 c['avg_hours'] if c['avg_hours'] is not None else '—']
+                for c in stats['by_category']]
+        tables.append((tx['sec']['categories'],
+                       [col['category'], *status_cols, col['returned'], col['unassigned'],
+                        col['worker_count'], col['avg_hours']], body))
 
     if 'types' in sections:
-        body = [[t['name'], t['category'], *status_vals(t)] for t in stats['by_type']]
-        tables.append((tx['sec']['types'], [col['type'], col['category'], *status_cols], body))
+        # Toifa bo'yicha guruhlab: har toifaning turlari o'z ichida ko'p tushgani birinchi
+        ordered = sorted(stats['by_type'], key=lambda t: (t['category'], -t['total'], t['name']))
+        body = [[t['category'], t['name'], *status_vals(t)] for t in ordered]
+        tables.append((tx['sec']['types'], [col['category'], col['type'], *status_cols], body))
 
     if 'workers' in sections:
         body = []
@@ -517,13 +540,15 @@ def stats_export():
     if not sections:
         return jsonify({'error': "Kamida bitta bo'lim tanlanishi kerak"}), 400
 
-    rows = _load_rows(d_from, d_to)
+    category_id = _category_arg(request.args)
+    category = ServiceDepartment.query.get(category_id) if category_id else None
+    rows = _load_rows(d_from, d_to, category_id)
     stats = compute_stats(rows, d_from, d_to)
     tables = build_tables(stats, rows, sections, tx)
 
     viewer = User.query.get(int(get_jwt_identity()))
     meta = {
-        'title': tx['title'],
+        'title': tx['title'] + (f" — {category.name}" if category else ''),
         'period': _period_text(d_from, d_to, tx),
         'generated': datetime.now().strftime('%d.%m.%Y %H:%M'),
         'by': viewer.full_name if viewer else '',
@@ -541,5 +566,7 @@ def stats_export():
         suffix = d_from.isoformat()
     else:
         suffix = f"{d_from.isoformat()}_{d_to.isoformat()}"
+    if category:
+        suffix = f"toifa{category.id}_{suffix}"
     fname = f"interaktiv_arizalar_{suffix}.{fmt}"
     return send_file(buf, as_attachment=True, download_name=fname, mimetype=mimetype)

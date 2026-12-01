@@ -62,9 +62,13 @@ export default function InteractiveRequests() {
   const [range, setRange] = useState({ from: todayLocal().slice(0, 8) + '01', to: todayLocal() })
   const bounds = useMemo(() => periodBounds(period, anchor, range), [period, anchor, range])
   const rangeQuery = bounds ? `from=${bounds.from}&to=${bounds.to}` : ''
+  // Toifa filtri ("Заявка для ДИТ" / "Создание учётных записей" / hammasi) —
+  // ro'yxat, kartalar, statistika va eksport shu toifaga qaraydi
+  const [category, setCategory] = useState(savedFilter.category ? String(savedFilter.category) : '')
+  const scopeQuery = [rangeQuery, category ? `category=${category}` : ''].filter(Boolean).join('&')
   useEffect(() => {
-    try { localStorage.setItem('interactive_filter', JSON.stringify({ period })) } catch { /* xotira yopiq */ }
-  }, [period])
+    try { localStorage.setItem('interactive_filter', JSON.stringify({ period, category })) } catch { /* xotira yopiq */ }
+  }, [period, category])
 
   const [statsOpen, setStatsOpen] = useState(false)
   const [stats, setStats] = useState(null)
@@ -75,18 +79,18 @@ export default function InteractiveRequests() {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const qs = [filter ? `status=${filter}` : '', rangeQuery].filter(Boolean).join('&')
+      const qs = [filter ? `status=${filter}` : '', scopeQuery].filter(Boolean).join('&')
       const params = qs ? '?' + qs : ''
       // Ketma-ket: ro'yxat so'rovi navbatdagi arizalarni yagona ijrochiga
       // o'tkazadi, statistika shundan keyingi holatni ko'rsatsin
       const rRes = await api.get('/interactive-requests' + params)
-      const sRes = await api.get('/interactive-requests/stats/summary' + (rangeQuery ? '?' + rangeQuery : ''))
+      const sRes = await api.get('/interactive-requests/stats/summary' + (scopeQuery ? '?' + scopeQuery : ''))
       setItems(rRes.data)
       setSummary(sRes.data)
     } finally {
       setLoading(false)
     }
-  }, [filter, rangeQuery])
+  }, [filter, scopeQuery])
 
   useEffect(() => { load() }, [load])
 
@@ -95,12 +99,18 @@ export default function InteractiveRequests() {
     if (!statsOpen) return
     let alive = true
     setStatsLoading(true)
-    api.get('/interactive-requests/stats/detail' + (rangeQuery ? '?' + rangeQuery : ''))
+    api.get('/interactive-requests/stats/detail' + (scopeQuery ? '?' + scopeQuery : ''))
       .then(r => { if (alive) setStats(r.data) })
       .catch(() => { if (alive) setStats(null) })
       .finally(() => { if (alive) setStatsLoading(false) })
     return () => { alive = false }
-  }, [statsOpen, rangeQuery])
+  }, [statsOpen, scopeQuery])
+
+  // Tanlangan toifa ko'rinish doirasidan chiqib ketsa (rol o'zgargan) — hammasi
+  const categories = summary.categories || []
+  useEffect(() => {
+    if (category && categories.length && !categories.some(c => String(c.id) === category)) setCategory('')
+  }, [category, categories])
 
   // Statistikani jadval ko'rinishida saqlash (Excel / Word), tanlangan bo'limlar bilan
   const download = async (format, sections) => {
@@ -109,6 +119,7 @@ export default function InteractiveRequests() {
     try {
       const p = new URLSearchParams({ format, lang, sections: sections.join(',') })
       if (bounds) { p.set('from', bounds.from); p.set('to', bounds.to) }
+      if (category) p.set('category', category)
       const res = await api.get('/interactive-requests/stats/export?' + p.toString(), { responseType: 'blob' })
       const disposition = res.headers['content-disposition'] || ''
       const match = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i)
@@ -279,6 +290,28 @@ export default function InteractiveRequests() {
             </span>
           )}
         </div>
+        {/* Toifa filtri — bir nechta toifa ko'rinadigan bo'lsa */}
+        {categories.length > 1 && (
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
+            <span style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+              {t('ir.category')}
+            </span>
+            <div className="status-tabs" style={{ marginBottom: 0 }}>
+              <button type="button"
+                className={'status-tab' + (!category ? ' status-tab-active' : '')}
+                onClick={() => setCategory('')}>
+                {t('ir.category.all')}
+              </button>
+              {categories.map(c => (
+                <button key={c.id} type="button"
+                  className={'status-tab' + (category === String(c.id) ? ' status-tab-active' : '')}
+                  onClick={() => setCategory(String(c.id))}>
+                  📥 {c.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Statistika kartalari */}

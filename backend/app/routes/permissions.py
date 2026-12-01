@@ -13,6 +13,7 @@ from app.utils import (
     user_page_override, PERMISSION_DEFS, PERMISSION_KEYS,
     DEFAULT_ROLE_PERMISSIONS, FULL_ACCESS_ROLES, role_permission_matrix,
     role_permissions, effective_permissions, interactive_categories_for,
+    page_granted,
 )
 
 permissions_bp = Blueprint('permissions', __name__)
@@ -320,6 +321,13 @@ def set_page_access():
     })
 
 
+def _auto_pages(user):
+    """Interaktiv ariza toifasi (o'zida yoki xodimlarida) tufayli o'zi
+    ochilgan sahifalar — matritsada belgilanmagan bo'lsa ham ochiq. Matritsa
+    bularni belgisiz, "toifa orqali" yorlig'i bilan ko'rsatadi."""
+    return [p for p in allowed_pages_for_user(user) if not page_granted(user, p)]
+
+
 @permissions_bp.route('/page-access/users', methods=['GET'])
 @jwt_required()
 def page_access_users():
@@ -350,6 +358,7 @@ def page_access_users():
             'department_name': u.managed_department.name if u.managed_department else None,
             'division_name': u.division.name if u.division else None,
             'pages': allowed_pages_for_user(u),
+            'auto_pages': _auto_pages(u),
             # True — shaxsiy sozlama bor, roldagi qiymatdan ajralgan
             'has_override': user_page_override(u.id) is not None,
             'locked': u.role in LOCKED_ROLES,
@@ -430,6 +439,7 @@ def set_user_page_access():
         'message': 'Saqlandi',
         'user_id': user.id,
         'pages': allowed_pages_for_user(user),
+        'auto_pages': _auto_pages(user),
         'has_override': user_page_override(user.id) is not None,
         'permissions': user.extra_permissions(),
         'role_permissions': role_permissions(user.role),
@@ -462,6 +472,7 @@ def reset_user_page_access():
         'message': 'Rol qiymatiga qaytarildi',
         'user_id': user.id,
         'pages': allowed_pages_for_user(user),
+        'auto_pages': _auto_pages(user),
         'has_override': False,
         'permissions': user.extra_permissions(),
         'role_permissions': role_permissions(user.role),
@@ -532,5 +543,8 @@ def _user_dict(u):
         'division_name': div.name if div else None,
         'permissions': u.extra_permissions(),
         'interactive_categories': interactive_categories_for(u),
+        # Sahifa matritsada ATAYIN berilgan — barcha arizalarni va
+        # statistikani ko'radi (bajarish esa toifaga bog'liq)
+        'interactive_view': page_granted(u, 'interactive_requests'),
         'is_active': u.is_active,
     }
