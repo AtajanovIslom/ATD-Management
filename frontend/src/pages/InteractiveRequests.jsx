@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import api from '../api/axios'
 import { useAuth } from '../context/AuthContext'
 import { useI18n } from '../i18n'
+import { StatsPanel, ExportModal, PERIODS, periodBounds, todayLocal } from './InteractiveStats'
 
 /**
  * Interaktiv arizalar boshqaruv sahifasi.
@@ -30,7 +31,7 @@ const statusText = (t, code) => {
 
 export default function InteractiveRequests() {
   const { user, isAnyAdmin, isAdmin } = useAuth()
-  const { t, formatDateTime } = useI18n()
+  const { t, formatDateTime, lang } = useI18n()
   const fmt = (iso) => formatDateTime(iso) || '—'
 
   const [items, setItems] = useState([])
@@ -51,22 +52,86 @@ export default function InteractiveRequests() {
   const [walkinOpen, setWalkinOpen] = useState(false)
   const [editReq, setEditReq] = useState(null)
 
+  // Davr filtri (ariza tushgan sana bo'yicha) — ro'yxat, kartalar va statistika
+  // shu davrga qaraydi. Tanlov brauzerda eslab qolinadi.
+  const savedFilter = (() => {
+    try { return JSON.parse(localStorage.getItem('interactive_filter') || '{}') } catch { return {} }
+  })()
+  const [period, setPeriod] = useState(PERIODS.includes(savedFilter.period) ? savedFilter.period : 'month')
+  const [anchor, setAnchor] = useState(todayLocal())
+  const [range, setRange] = useState({ from: todayLocal().slice(0, 8) + '01', to: todayLocal() })
+  const bounds = useMemo(() => periodBounds(period, anchor, range), [period, anchor, range])
+  const rangeQuery = bounds ? `from=${bounds.from}&to=${bounds.to}` : ''
+  useEffect(() => {
+    try { localStorage.setItem('interactive_filter', JSON.stringify({ period })) } catch { /* xotira yopiq */ }
+  }, [period])
+
+  const [statsOpen, setStatsOpen] = useState(false)
+  const [stats, setStats] = useState(null)
+  const [statsLoading, setStatsLoading] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
+  const [downloading, setDownloading] = useState('')
+
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const params = filter ? `?status=${filter}` : ''
+      const qs = [filter ? `status=${filter}` : '', rangeQuery].filter(Boolean).join('&')
+      const params = qs ? '?' + qs : ''
       // Ketma-ket: ro'yxat so'rovi navbatdagi arizalarni yagona ijrochiga
       // o'tkazadi, statistika shundan keyingi holatni ko'rsatsin
       const rRes = await api.get('/interactive-requests' + params)
-      const sRes = await api.get('/interactive-requests/stats/summary')
+      const sRes = await api.get('/interactive-requests/stats/summary' + (rangeQuery ? '?' + rangeQuery : ''))
       setItems(rRes.data)
       setSummary(sRes.data)
     } finally {
       setLoading(false)
     }
-  }, [filter])
+  }, [filter, rangeQuery])
 
   useEffect(() => { load() }, [load])
+
+  // Batafsil statistika — panel ochiq bo'lsa, davr o'zgarganda qayta
+  useEffect(() => {
+    if (!statsOpen) return
+    let alive = true
+    setStatsLoading(true)
+    api.get('/interactive-requests/stats/detail' + (rangeQuery ? '?' + rangeQuery : ''))
+      .then(r => { if (alive) setStats(r.data) })
+      .catch(() => { if (alive) setStats(null) })
+      .finally(() => { if (alive) setStatsLoading(false) })
+    return () => { alive = false }
+  }, [statsOpen, rangeQuery])
+
+  // Statistikani jadval ko'rinishida saqlash (Excel / Word), tanlangan bo'limlar bilan
+  const download = async (format, sections) => {
+    setExportOpen(false)
+    setDownloading(format)
+    try {
+      const p = new URLSearchParams({ format, lang, sections: sections.join(',') })
+      if (bounds) { p.set('from', bounds.from); p.set('to', bounds.to) }
+      const res = await api.get('/interactive-requests/stats/export?' + p.toString(), { responseType: 'blob' })
+      const disposition = res.headers['content-disposition'] || ''
+      const match = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i)
+      const name = match ? decodeURIComponent(match[1]) : `interaktiv_arizalar.${format}`
+      const url = URL.createObjectURL(res.data)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = name
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (err) {
+      let msg = t('ir.export.error')
+      try {
+        const text = await err.response?.data?.text?.()
+        msg = JSON.parse(text).error || msg
+      } catch { /* matn JSON emas */ }
+      alert(msg)
+    } finally {
+      setDownloading('')
+    }
+  }
 
   useEffect(() => {
     api.get('/interactive-requests/my-categories').then(r => setMyCats(r.data)).catch(() => setMyCats([]))
@@ -159,11 +224,61 @@ export default function InteractiveRequests() {
     <div>
       <div className="page-header">
         <h1 style={{ margin: 0 }}>📥 {t('ir.title')}</h1>
-        {walkinCats.length > 0 && (
-          <button className="btn btn-primary" onClick={() => setWalkinOpen(true)}>
-            {t('ir.create')}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button className={'btn ' + (statsOpen ? 'btn-primary' : 'btn-outline')}
+            onClick={() => setStatsOpen(o => !o)}>
+            📊 {statsOpen ? t('ir.stats.hide') : t('ir.stats')}
           </button>
-        )}
+          <button className="btn btn-outline" disabled={!!downloading} onClick={() => setExportOpen(true)}>
+            {downloading ? t('ir.export.downloading') : `💾 ${t('ir.export')}`}
+          </button>
+          {walkinCats.length > 0 && (
+            <button className="btn btn-primary" onClick={() => setWalkinOpen(true)}>
+              {t('ir.create')}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Davr filtri: kun / hafta / oy / yil / oraliq / hammasi */}
+      <div className="card" style={{ padding: 12, marginBottom: 12 }}>
+        <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+          <div className="status-tabs" style={{ marginBottom: 0 }}>
+            {PERIODS.map(p => (
+              <button key={p} type="button"
+                className={'status-tab' + (period === p ? ' status-tab-active' : '')}
+                onClick={() => setPeriod(p)}>
+                {t(`ir.period.${p}`)}
+              </button>
+            ))}
+          </div>
+          {period === 'custom' && (
+            <>
+              <div>
+                <label style={{ fontSize: 11, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>{t('ir.from')}</label>
+                <input type="date" className="form-input" value={range.from}
+                  onChange={e => setRange(r => ({ ...r, from: e.target.value }))} />
+              </div>
+              <div>
+                <label style={{ fontSize: 11, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>{t('ir.to')}</label>
+                <input type="date" className="form-input" value={range.to}
+                  onChange={e => setRange(r => ({ ...r, to: e.target.value }))} />
+              </div>
+            </>
+          )}
+          {['day', 'week', 'month', 'year'].includes(period) && (
+            <div>
+              <label style={{ fontSize: 11, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>{t(`ir.anchor.${period}`)}</label>
+              <input type="date" className="form-input" value={anchor}
+                onChange={e => setAnchor(e.target.value || todayLocal())} />
+            </div>
+          )}
+          {bounds && (
+            <span className="badge badge-on_hold" style={{ marginBottom: 6 }}>
+              📅 {bounds.from === bounds.to ? bounds.from : `${bounds.from} — ${bounds.to}`}
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Statistika kartalari */}
@@ -180,6 +295,13 @@ export default function InteractiveRequests() {
           />
         ))}
       </div>
+
+      {statsOpen && (
+        <StatsPanel stats={stats} loading={statsLoading} t={t} statusText={(k) => statusText(t, k)} />
+      )}
+
+      <ExportModal open={exportOpen} onClose={() => setExportOpen(false)}
+        onDownload={download} downloading={downloading} t={t} />
 
       <div style={{ display: 'grid', gridTemplateColumns: selected ? '1fr 1fr' : '1fr', gap: 12 }}>
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>

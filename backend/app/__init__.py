@@ -46,6 +46,7 @@ def create_app(init_db=True):
     from app.routes.permissions import permissions_bp
     from app.routes.interactive_services import interactive_bp
     from app.routes.interactive_requests import interactive_public_bp, interactive_req_bp
+    from app.routes import interactive_stats  # noqa: F401 — statistika/eksport route'larini interactive_req_bp ga qo'shadi
     from app.routes.audit import audit_bp
     from app.routes.reminders import reminders_bp
     from app.routes.work_logs import work_logs_bp

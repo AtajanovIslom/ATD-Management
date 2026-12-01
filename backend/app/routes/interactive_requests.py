@@ -40,6 +40,7 @@ from app.utils import (
     interactive_categories_for, interactive_holder_ids, page_granted,
 )
 from app.services import events
+from app.services.periods import range_from_args, utc_bounds
 
 interactive_public_bp = Blueprint('interactive_public', __name__)
 interactive_req_bp = Blueprint('interactive_requests', __name__)
@@ -342,6 +343,14 @@ def _list_scope_filter(q, role, dept_id, div_id, user_id):
     return q.filter(db.or_(*conds))
 
 
+def _range_filter(q, d_from, d_to):
+    """`from`/`to` (mahalliy kunlar) bo'yicha tushgan sana filtri; yo'q bo'lsa — hammasi."""
+    if d_from is None:
+        return q
+    start, end = utc_bounds(d_from, d_to)
+    return q.filter(InteractiveRequest.created_at >= start, InteractiveRequest.created_at < end)
+
+
 def _can_view_all(role, user_id):
     """Barcha arizalarni (ikkala toifa, barcha ijrochilar) ko'rish huquqi.
 
@@ -422,7 +431,10 @@ def list_requests():
     if assign_backlog_to_sole_workers():
         db.session.commit()
 
-    q = _view_filter(InteractiveRequest.query, role, dept_id, div_id, user_id)
+    d_from, d_to, err = range_from_args(request.args)
+    if err:
+        return jsonify({'error': err}), 400
+    q = _range_filter(_view_filter(InteractiveRequest.query, role, dept_id, div_id, user_id), d_from, d_to)
 
     for param, col in [
         ('status', InteractiveRequest.status),
@@ -965,7 +977,10 @@ def stats_summary():
     role, dept_id, div_id = get_scope(get_jwt())
     user_id = int(get_jwt_identity())
 
-    base = _view_filter(InteractiveRequest.query, role, dept_id, div_id, user_id)
+    d_from, d_to, err = range_from_args(request.args)
+    if err:
+        return jsonify({'error': err}), 400
+    base = _range_filter(_view_filter(InteractiveRequest.query, role, dept_id, div_id, user_id), d_from, d_to)
 
     rows = (base.with_entities(InteractiveRequest.status,
                                func.count(InteractiveRequest.id))
