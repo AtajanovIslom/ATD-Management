@@ -424,7 +424,14 @@ def _init_database(app):
         # Eski kunlik qo'shimcha hisobotlar → vazifa. Belgilanganlari qayta
         # yaratilmaydi, shuning uchun har restartda bezarar va tez.
         try:
-            from app.services.work_log_migration import migrate_work_logs_to_tasks
+            from app.services.work_log_migration import (
+                accept_legacy_pending, migrate_work_logs_to_tasks,
+            )
+            # Tasdiqlash bosqichidan oldin yozilgan, 'pending' qolgan
+            # hisobotlar — o'sha paytda tekshiruvsiz qabul qilingan edi
+            accepted = accept_legacy_pending()
+            if accepted:
+                print(f"Eski tekshiruvsiz kunlik hisobotlar tasdiqlangan deb belgilandi: {accepted} ta")
             moved = migrate_work_logs_to_tasks()
             if moved:
                 print(f"Kunlik hisobotlar vazifaga o'tkazildi: {moved} ta")
