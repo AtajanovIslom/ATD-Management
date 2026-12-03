@@ -566,6 +566,7 @@ def apply_status_change(task, actor, new_status, data):
         if not TaskReport.query.filter_by(task_id=task.id).first():
             return ('Avval hisobot topshiring', 400)
         task.completed_at = None
+        task.submitted_at = datetime.now(timezone.utc)
     elif new_status == 'cancelled':
         # Vazifani faqat ko'lamidagi rahbar bekor qiladi
         if not manage:
@@ -941,6 +942,7 @@ def create_task_report(task_id):
     if task.status in ('active', 'in_progress', 'returned'):
         task.status = 'review'
         task.completed_at = None
+        task.submitted_at = datetime.now(timezone.utc)
         events.task_status_changed(task, 'review')
 
     db.session.commit()

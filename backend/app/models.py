@@ -1246,6 +1246,10 @@ class Task(db.Model):
     created_by = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     completed_at = db.Column(db.DateTime)
+    # Ijrochi oxirgi marta tekshiruvga topshirgan vaqt. "Kechikkan" shu
+    # vaqtga qarab: muddatida topshirilgan ish rahbar kech tasdiqlasa ham
+    # kechikkan emas. Qaytarilganda saqlanadi, qayta topshirilganda yangilanadi.
+    submitted_at = db.Column(db.DateTime)
     # Kim tasdiqladi (tugallangan deb qabul qildi). Qaytarilsa tozalanadi.
     approved_by = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
     cancelled_at = db.Column(db.DateTime)
@@ -1259,19 +1263,29 @@ class Task(db.Model):
     reports = db.relationship('TaskReport', backref='task', lazy=True, cascade='all, delete-orphan', order_by='TaskReport.created_at.desc()')
     attachments = db.relationship('TaskAttachment', backref='task', lazy=True, cascade='all, delete-orphan')
 
+    @staticmethod
+    def _naive(dt):
+        return dt.replace(tzinfo=None) if dt is not None and dt.tzinfo else dt
+
     @property
     def is_overdue(self):
-        # Bekor qilingan vazifa kechikkan hisoblanmaydi — u endi bajarilmaydi
-        if self.status == self.STATUS_CANCELLED:
+        """Kechikkan — muddat o'tgan, vazifa esa hali ishda (faol, jarayonda,
+        qaytarilgan). Tekshiruvga topshirilgan yoki tugallangan vazifa
+        ijrochi TOPSHIRGAN vaqtiga qarab baholanadi: muddatida topshirilgan
+        ishni rahbar kech tasdiqlasa (yoki hali tasdiqlamagan bo'lsa) u
+        kechikkan emas. Bekor qilingan vazifa kechikkan hisoblanmaydi."""
+        if self.status == self.STATUS_CANCELLED or not self.deadline:
             return False
-        now = datetime.utcnow()
-        dl = self.deadline.replace(tzinfo=None) if self.deadline and self.deadline.tzinfo else self.deadline
-        if dl and self.status == 'completed' and self.completed_at:
-            ca = self.completed_at.replace(tzinfo=None) if self.completed_at.tzinfo else self.completed_at
-            return ca > dl
-        if dl and self.status != 'completed':
-            return now > dl
-        return False
+        dl = self._naive(self.deadline)
+        if self.status in ('review', 'completed'):
+            at = self.submitted_at
+            if at is None and self.reports:
+                # Eski vazifa (ustun kiritilishidan oldingi) — oxirgi hisobot vaqti
+                at = self.reports[0].created_at
+            if at is None:
+                at = self.completed_at
+            return at is not None and self._naive(at) > dl
+        return datetime.utcnow() > dl
 
     def to_dict(self):
         return {
@@ -1291,6 +1305,7 @@ class Task(db.Model):
             'creator_name': self.creator.full_name if self.creator else None,
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'completed_at': self.completed_at.isoformat() if self.completed_at else None,
+            'submitted_at': self.submitted_at.isoformat() if self.submitted_at else None,
             'approved_by': self.approved_by,
             'approver_name': self.approver.full_name if self.approver else None,
             'cancelled_at': self.cancelled_at.isoformat() if self.cancelled_at else None,
@@ -1308,6 +1323,7 @@ class Task(db.Model):
             'start_date': self.start_date.isoformat() if self.start_date else None,
             'deadline': self.deadline.isoformat() if self.deadline else None,
             'completed_at': self.completed_at.isoformat() if self.completed_at else None,
+            'submitted_at': self.submitted_at.isoformat() if self.submitted_at else None,
             'approver_name': self.approver.full_name if self.approver else None,
             'cancelled_at': self.cancelled_at.isoformat() if self.cancelled_at else None,
             'team_name': self.team.name if self.team else None,

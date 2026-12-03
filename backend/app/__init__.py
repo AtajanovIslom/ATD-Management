@@ -332,6 +332,14 @@ def _init_database(app):
             # Vazifani bekor qilish
             "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMP",
             "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS cancel_reason TEXT DEFAULT ''",
+            # Ijrochi tekshiruvga topshirgan vaqt — "kechikkan" shunga qarab
+            # hisoblanadi. Eski vazifalarga oxirgi hisobot vaqti (u bo'lmasa
+            # tugallangan vaqt) yoziladi; bir marta, keyin NULL qolmaydi.
+            "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS submitted_at TIMESTAMP",
+            """UPDATE tasks SET submitted_at = COALESCE(
+                 (SELECT MAX(r.created_at) FROM task_reports r WHERE r.task_id = tasks.id),
+                 completed_at)
+               WHERE submitted_at IS NULL AND status IN ('review', 'completed')""",
             # Rol berishda qo'shimcha huquqlar (masalan "Loyihani tahrirlash")
             """CREATE TABLE IF NOT EXISTS admin_permissions (
                 id SERIAL PRIMARY KEY,
