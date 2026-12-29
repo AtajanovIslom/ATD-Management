@@ -6,7 +6,7 @@ import TaskCard from './TaskCard'
 import StatusTabs from './StatusTabs'
 import Pagination from './Pagination'
 import useListTab from './useListTab'
-import useTaskYear, { ALL_YEARS } from './useTaskYear'
+import useTaskPeriod, { ALL_YEARS, RECENT } from './useTaskPeriod'
 
 const PER_PAGE = 12
 
@@ -19,14 +19,14 @@ const TABS = ['review', 'active', 'overdue', 'completed', 'cancelled']
  *
  * Har bir vazifa faqat bitta oynada: Tekshiruvda, Faol (muddati o'tmagan
  * ishlar), Kechikkan, Tugallangan yoki Bekor qilingan. Ro'yxat va sonlar
- * tanlangan yilda yaratilgan vazifalarniki (standart — joriy yil). Har oynada
- * 12 tadan sahifalash, boshqarma yoki guruh kesimida saralash mumkin.
+ * tanlangan davrda yaratilgan vazifalarniki (standart — joriy yil; bugun,
+ * oxirgi hafta yoki istalgan oyni tanlash mumkin). Har oynada 12 tadan sahifalash, boshqarma yoki guruh kesimida saralash mumkin.
  */
 export default function TasksPanel() {
   const { isDeptAdmin } = useAuth()
   const { t } = useI18n()
   const [tab, setTab] = useListTab(TABS)
-  const { year, years, setYear } = useTaskYear()
+  const { year, years, period, query, setYear, setPeriod } = useTaskPeriod()
   const [filter, setFilter] = useState(EMPTY_FILTER)
   const [data, setData] = useState({ total: 0, tasks: [], groups: null, pages: 1, page: 1 })
   const [counts, setCounts] = useState({})
@@ -35,7 +35,9 @@ export default function TasksPanel() {
 
   const load = useCallback(async () => {
     setLoading(true)
-    const params = new URLSearchParams({ bucket: tab, year, per_page: PER_PAGE })
+    const params = new URLSearchParams(query)
+    params.set('bucket', tab)
+    params.set('per_page', PER_PAGE)
     Object.entries(filter).forEach(([k, v]) => {
       if (v !== '' && v != null) params.set(k, v)
     })
@@ -47,13 +49,15 @@ export default function TasksPanel() {
     } finally {
       setLoading(false)
     }
-  }, [tab, year, filter])
+  }, [tab, query, filter])
 
   useEffect(() => { load() }, [load])
 
   const loadCounts = useCallback(() => {
-    api.get(`/tasks/counts?year=${year}`).then(r => setCounts({ ...r.data.buckets, returned: r.data.returned })).catch(() => setCounts({}))
-  }, [year])
+    api.get(`/tasks/counts?${query}`)
+      .then(r => setCounts({ ...r.data.buckets, returned: r.data.returned }))
+      .catch(() => setCounts({}))
+  }, [query])
 
   useEffect(() => { loadCounts() }, [loadCounts, tab])
 
@@ -65,10 +69,10 @@ export default function TasksPanel() {
     setExpanded({})
   }
 
-  const changeYear = (value) => {
-    setYear(value)
-    setFilter(f => ({ ...f, page: 1 }))
-  }
+  // Davr o'zgarsa ro'yxat birinchi sahifadan boshlanadi
+  const firstPage = () => setFilter(f => ({ ...f, page: 1 }))
+  const changeYear = (value) => { setYear(value); firstPage() }
+  const changePeriod = (value) => { setPeriod(value); firstPage() }
 
   const handleDelete = async (e, task) => {
     e.stopPropagation()
@@ -94,7 +98,7 @@ export default function TasksPanel() {
     { value: 'cancelled', label: t('status.cancelled'), count: counts.cancelled },
   ]
 
-  const hasFilter = filter.q || filter.from || filter.to || filter.group !== 'none'
+  const hasFilter = filter.q || filter.from || filter.to || filter.group !== 'none' || period
 
   return (
     <div className="card">
@@ -120,10 +124,23 @@ export default function TasksPanel() {
         </select>
         <span className="panel-head__meta">{t('dash.total', { n: data.total })}</span>
         <select className="form-input" value={year} title={t('tasks.year')} aria-label={t('tasks.year')}
+          disabled={RECENT.includes(period)}
           onChange={e => changeYear(e.target.value)}
           style={{ width: 'auto', padding: '4px 8px', fontSize: 12 }}>
           {years.map(y => <option key={y} value={y}>{t('tasks.yearOption', { y })}</option>)}
           <option value={ALL_YEARS}>{t('tasks.allYears')}</option>
+        </select>
+        <select className="form-input" value={period} title={t('tasks.period')} aria-label={t('tasks.period')}
+          onChange={e => changePeriod(e.target.value)}
+          style={{ width: 'auto', padding: '4px 8px', fontSize: 12 }}>
+          <option value="">{t('tasks.period.all')}</option>
+          <option value="today">{t('time.today')}</option>
+          <option value="week">{t('tasks.period.week')}</option>
+          <optgroup label={t('tasks.period.months')}>
+            {t('cal.months').split(',').map((name, i) => (
+              <option key={name} value={String(i + 1)}>{name}</option>
+            ))}
+          </optgroup>
         </select>
         {counts.returned > 0 && (
           <span className="panel-head__meta">
@@ -132,7 +149,7 @@ export default function TasksPanel() {
         )}
         {hasFilter && (
           <button className="btn btn-outline btn-sm" style={{ padding: '3px 10px', fontSize: 11 }}
-            onClick={() => setFilter(EMPTY_FILTER)}>{t('btn.reset')}</button>
+            onClick={() => { setFilter(EMPTY_FILTER); if (period) setPeriod('') }}>{t('btn.reset')}</button>
         )}
       </div>
 

@@ -3,20 +3,20 @@ import api from '../api/axios'
 import { useI18n } from '../i18n'
 import { statusLabel } from '../i18n/labels'
 import { statusClass } from './ProjectCard'
-import useTaskYear from './useTaskYear'
+import useTaskPeriod from './useTaskPeriod'
 
 const ACTIVE_STATUSES = ['active', 'in_progress', 'review', 'returned']
 
 /** Boshqarmalar kesimida ishdagi vazifalar — faqat ko'rish uchun. */
 export default function OtherDepartmentTasks() {
   const { t, formatDate: fmtDate } = useI18n()
-  const { year } = useTaskYear()
+  const { query } = useTaskPeriod()
   const [groups, setGroups] = useState([])
   const [expandedDept, setExpandedDept] = useState({})
 
   useEffect(() => {
-    api.get(`/tasks/by-departments?year=${year}`).then(r => setGroups(r.data)).catch(() => {})
-  }, [year])
+    api.get(`/tasks/by-departments?${query}`).then(r => setGroups(r.data)).catch(() => {})
+  }, [query])
 
   const formatDate = (iso) =>
     fmtDate(iso, { year: 'numeric', month: '2-digit', day: '2-digit' }) || '—'

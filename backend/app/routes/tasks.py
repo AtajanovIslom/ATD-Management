@@ -1,7 +1,7 @@
 import os
 import json
 import uuid
-from datetime import datetime, timezone, date as _date
+from datetime import datetime, timedelta, timezone, date as _date
 from flask import Blueprint, request, jsonify, send_from_directory
 from flask_jwt_extended import jwt_required, get_jwt, get_jwt_identity
 from app import db
@@ -240,16 +240,35 @@ def _scoped_query(actor):
     return q.filter(db.or_(*conds))
 
 
-def _created_in_year(query, year):
-    """Shu yilda yaratilgan vazifalar (yil chegarasi — mahalliy vaqt bo'yicha,
-    created_at esa bazada UTC). Yil berilmasa yoki 'all' bo'lsa — hammasi."""
-    year = _int_or_none(year)
-    if year is None or not 2000 <= year <= 2100:
-        return query
+def _created_range(args):
+    """So'rovdagi `year` va `period` bo'yicha [boshi, oxiri) — mahalliy vaqtda.
 
-    def start_of(y):
-        return datetime(y, 1, 1).astimezone(timezone.utc).replace(tzinfo=None)
-    return query.filter(Task.created_at >= start_of(year), Task.created_at < start_of(year + 1))
+      period = today — bugun; week — oxirgi 7 kun (bugun bilan birga). Yil
+               almashganda ham to'liq chiqishi uchun `year` hisobga olinmaydi.
+      period = 1..12 — `year` yilining shu oyi
+      period yo'q    — butun `year`
+    Yil ham, davr ham berilmasa (yoki noto'g'ri bo'lsa) None — cheklov yo'q.
+    """
+    period = (args.get('period') or '').strip()
+    if period in ('today', 'week'):
+        today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        return today - timedelta(days=6 if period == 'week' else 0), today + timedelta(days=1)
+    year = _int_or_none(args.get('year'))
+    if year is None or not 2000 <= year <= 2100:
+        return None
+    month = _int_or_none(period)
+    if month is None or not 1 <= month <= 12:
+        return datetime(year, 1, 1), datetime(year + 1, 1, 1)
+    return datetime(year, month, 1), datetime(year + month // 12, month % 12 + 1, 1)
+
+
+def _created_filter(query):
+    """Tanlangan davrda yaratilgan vazifalar (created_at bazada UTC)."""
+    span = _created_range(request.args)
+    if span is None:
+        return query
+    start, end = (d.astimezone(timezone.utc).replace(tzinfo=None) for d in span)
+    return query.filter(Task.created_at >= start, Task.created_at < end)
 
 
 # =========================================================================
@@ -268,8 +287,8 @@ def get_tasks():
 def task_counts():
     """Holat oynalari sarlavhasidagi sonlar (rol scope'i bo'yicha).
        Har rolga ochiq — foydalanuvchi faqat o'ziga ko'rinadigan vazifalar
-       sonini oladi. `year` — faqat shu yilda yaratilganlari."""
-    tasks = _created_in_year(_scoped_query(_Actor()), request.args.get('year')).all()
+       sonini oladi. `year`/`period` — yaratilgan davri (_created_range)."""
+    tasks = _created_filter(_scoped_query(_Actor())).all()
     return jsonify({
         'total': len(tasks),
         'active': sum(1 for t in tasks if (t.status or 'active') in Task.ACTIVE_STATUSES),
@@ -291,7 +310,8 @@ def browse_tasks():
       bucket  = active|review|overdue|completed|cancelled — sahifadagi oyna.
                 Berilsa `status` hisobga olinmaydi.
       status  = active|in_progress|review|returned|completed|all  (default: all)
-      year    = YYYY — shu yilda yaratilganlari (default: barcha yillar)
+      year    = YYYY, period = today|week|1..12 — yaratilgan davri
+                (_created_range; default: barchasi)
       group   = department|team|none  (default: none)
       q       = xodim ismi yoki tabel raqami (search)
       from    = YYYY-MM-DD  — sana oralig'i (deadline yoki completed_at bo'yicha)
@@ -301,7 +321,7 @@ def browse_tasks():
     """
     from app.models import Department
 
-    all_tasks = _created_in_year(_scoped_query(_Actor()), request.args.get('year')) \
+    all_tasks = _created_filter(_scoped_query(_Actor())) \
         .order_by(Task.created_at.desc()).all()
 
     # Status
@@ -742,7 +762,7 @@ def tasks_by_departments():
     """Boshqarmalar kesimidagi vazifalar.
        Superadmin/direksiya — barcha boshqarmalar; boshqarma rahbari — faqat
        o'z boshqarmasi (ilgari boshqa boshqarmalarnikini ham ko'rardi).
-       `year` — faqat shu yilda yaratilganlari.
+       `year`/`period` — yaratilgan davri (_created_range).
     """
     from app.models import Department
     actor = _Actor()
@@ -753,7 +773,7 @@ def tasks_by_departments():
     if not actor.is_full:
         q = q.filter(Department.id == actor.dept_id) if actor.dept_id else q.filter(db.false())
     departments = q.all()
-    all_tasks = _created_in_year(_scoped_query(actor), request.args.get('year')) \
+    all_tasks = _created_filter(_scoped_query(actor)) \
         .order_by(Task.created_at.desc()).all()
 
     # Vazifani boshqarmaga bog'lash: yaratuvchi yoki ijrochi(lar) qaysi boshqarmadan
