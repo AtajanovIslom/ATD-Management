@@ -56,12 +56,12 @@ export default function Home() {
       <div className="home__cards">
         <SummaryCard icon="🚀" counts={projects} base={canSeeProjects ? '/projects' : null}
           title={leader ? t('home.projects') : t('home.myProjects')} />
-        <SummaryCard icon="📝" counts={tasks} base={canSeeTasks ? '/tasks' : null}
+        <SummaryCard icon="📝" counts={tasks} base={canSeeTasks ? '/tasks' : null} query="&year=all"
           title={leader ? t('home.tasks') : t('home.myTasks')} />
       </div>
 
       <div className="home__tiles">
-        <Tile label={t('home.review')} value={tasks.review} to={canSeeTasks ? '/tasks?tab=review' : null}
+        <Tile label={t('home.review')} value={tasks.review} to={canSeeTasks ? '/tasks?tab=review&year=all' : null}
           sub={t('home.review.sub', { n: projects.review })} />
         <Tile label={t('home.dueSoon')} value={data.due_soon} sub={t('home.dueSoon.sub', { n: data.due_days })} />
         <Tile label={t('home.month')} value={data.completed_month}
@@ -98,18 +98,19 @@ function MaybeLink({ to, className, children }) {
     : <div className={className}>{children}</div>
 }
 
-/** Chapda jami son, o'ngda ustma-ust: faol / bajarilgan / kechikkan */
-function SummaryCard({ icon, title, counts, base }) {
+/** Chapda jami son, o'ngda ustma-ust: faol / bajarilgan / kechikkan.
+ *  Sonlar barcha yillarniki, shuning uchun vazifalar havolasi ham `year=all`. */
+function SummaryCard({ icon, title, counts, base, query = '' }) {
   const { t } = useI18n()
   return (
     <div className="summary-card">
-      <MaybeLink to={base} className="summary-card__total">
+      <MaybeLink to={base && `${base}?tab=active${query}`} className="summary-card__total">
         <span className="summary-card__number">{counts.total}</span>
         <span className="summary-card__title">{icon} {title}</span>
       </MaybeLink>
       <div className="summary-card__rows">
         {['active', 'completed', 'overdue'].map(key => (
-          <MaybeLink key={key} to={base && `${base}?tab=${key}`} className="summary-card__row">
+          <MaybeLink key={key} to={base && `${base}?tab=${key}${query}`} className="summary-card__row">
             <span className="summary-card__dot" style={{ background: COLORS[key] }} />
             <span>{t(`home.${key}`)}</span>
             <strong>{counts[key]}</strong>

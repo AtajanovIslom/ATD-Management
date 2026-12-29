@@ -70,6 +70,9 @@ export default {
   // ── Страница задач ──
   'tasks.title': 'Задачи',
   'tasks.create': '+ Создать задачу',
+  'tasks.year': 'Год создания задачи',
+  'tasks.yearOption': '{y} год',
+  'tasks.allYears': 'Все годы',
   'tasks.finishedAt': 'Завершена',
   'dash.searchPlaceholder': '🔍 Ф.И.О. сотрудника или табельный номер...',
   'dash.count.returned': 'Возвращено',

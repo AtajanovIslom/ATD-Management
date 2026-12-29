@@ -70,6 +70,9 @@ export default {
   // ── Vazifalar sahifasi ──
   'tasks.title': 'Vazifalar',
   'tasks.create': '+ Vazifa yaratish',
+  'tasks.year': 'Vazifa yaratilgan yil',
+  'tasks.yearOption': '{y}-yil',
+  'tasks.allYears': 'Barcha yillar',
   'tasks.finishedAt': 'Tugallandi',
   'dash.searchPlaceholder': '🔍 Xodim FIO yoki tabel...',
   'dash.count.returned': 'Qaytarilgan',

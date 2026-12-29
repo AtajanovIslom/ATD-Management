@@ -240,6 +240,18 @@ def _scoped_query(actor):
     return q.filter(db.or_(*conds))
 
 
+def _created_in_year(query, year):
+    """Shu yilda yaratilgan vazifalar (yil chegarasi — mahalliy vaqt bo'yicha,
+    created_at esa bazada UTC). Yil berilmasa yoki 'all' bo'lsa — hammasi."""
+    year = _int_or_none(year)
+    if year is None or not 2000 <= year <= 2100:
+        return query
+
+    def start_of(y):
+        return datetime(y, 1, 1).astimezone(timezone.utc).replace(tzinfo=None)
+    return query.filter(Task.created_at >= start_of(year), Task.created_at < start_of(year + 1))
+
+
 # =========================================================================
 # RO'YXATLAR
 # =========================================================================
@@ -256,8 +268,8 @@ def get_tasks():
 def task_counts():
     """Holat oynalari sarlavhasidagi sonlar (rol scope'i bo'yicha).
        Har rolga ochiq — foydalanuvchi faqat o'ziga ko'rinadigan vazifalar
-       sonini oladi."""
-    tasks = _scoped_query(_Actor()).all()
+       sonini oladi. `year` — faqat shu yilda yaratilganlari."""
+    tasks = _created_in_year(_scoped_query(_Actor()), request.args.get('year')).all()
     return jsonify({
         'total': len(tasks),
         'active': sum(1 for t in tasks if (t.status or 'active') in Task.ACTIVE_STATUSES),
@@ -279,6 +291,7 @@ def browse_tasks():
       bucket  = active|review|overdue|completed|cancelled — sahifadagi oyna.
                 Berilsa `status` hisobga olinmaydi.
       status  = active|in_progress|review|returned|completed|all  (default: all)
+      year    = YYYY — shu yilda yaratilganlari (default: barcha yillar)
       group   = department|team|none  (default: none)
       q       = xodim ismi yoki tabel raqami (search)
       from    = YYYY-MM-DD  — sana oralig'i (deadline yoki completed_at bo'yicha)
@@ -288,7 +301,8 @@ def browse_tasks():
     """
     from app.models import Department
 
-    all_tasks = _scoped_query(_Actor()).order_by(Task.created_at.desc()).all()
+    all_tasks = _created_in_year(_scoped_query(_Actor()), request.args.get('year')) \
+        .order_by(Task.created_at.desc()).all()
 
     # Status
     # 'active' — barcha ishdagi (active/in_progress/review/returned);
@@ -728,6 +742,7 @@ def tasks_by_departments():
     """Boshqarmalar kesimidagi vazifalar.
        Superadmin/direksiya — barcha boshqarmalar; boshqarma rahbari — faqat
        o'z boshqarmasi (ilgari boshqa boshqarmalarnikini ham ko'rardi).
+       `year` — faqat shu yilda yaratilganlari.
     """
     from app.models import Department
     actor = _Actor()
@@ -738,7 +753,8 @@ def tasks_by_departments():
     if not actor.is_full:
         q = q.filter(Department.id == actor.dept_id) if actor.dept_id else q.filter(db.false())
     departments = q.all()
-    all_tasks = _scoped_query(actor).order_by(Task.created_at.desc()).all()
+    all_tasks = _created_in_year(_scoped_query(actor), request.args.get('year')) \
+        .order_by(Task.created_at.desc()).all()
 
     # Vazifani boshqarmaga bog'lash: yaratuvchi yoki ijrochi(lar) qaysi boshqarmadan
     def task_dept_ids(t):

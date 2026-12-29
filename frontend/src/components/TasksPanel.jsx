@@ -6,6 +6,7 @@ import TaskCard from './TaskCard'
 import StatusTabs from './StatusTabs'
 import Pagination from './Pagination'
 import useListTab from './useListTab'
+import useTaskYear, { ALL_YEARS } from './useTaskYear'
 
 const PER_PAGE = 12
 
@@ -18,13 +19,15 @@ const TABS = ['review', 'active', 'overdue', 'completed', 'cancelled']
  *
  * Har bir holat alohida oynada: Tekshiruvda, Faol (muddati o'tmagan ishlar),
  * Kechikkan, Tugallangan, Bekor qilingan. Faol va Kechikkan bir-birini
- * takrorlamaydi; Tekshiruvda — ular ichidan. Har oynada 12 tadan sahifalash, boshqarma yoki guruh
+ * takrorlamaydi; Tekshiruvda — ular ichidan. Ro'yxat va sonlar tanlangan
+ * yilda yaratilgan vazifalarniki (standart — joriy yil). Har oynada 12 tadan sahifalash, boshqarma yoki guruh
  * kesimida saralash mumkin.
  */
 export default function TasksPanel() {
   const { isDeptAdmin } = useAuth()
   const { t } = useI18n()
   const [tab, setTab] = useListTab(TABS)
+  const { year, years, setYear } = useTaskYear()
   const [filter, setFilter] = useState(EMPTY_FILTER)
   const [data, setData] = useState({ total: 0, tasks: [], groups: null, pages: 1, page: 1 })
   const [counts, setCounts] = useState({})
@@ -33,7 +36,7 @@ export default function TasksPanel() {
 
   const load = useCallback(async () => {
     setLoading(true)
-    const params = new URLSearchParams({ bucket: tab, per_page: PER_PAGE })
+    const params = new URLSearchParams({ bucket: tab, year, per_page: PER_PAGE })
     Object.entries(filter).forEach(([k, v]) => {
       if (v !== '' && v != null) params.set(k, v)
     })
@@ -45,13 +48,13 @@ export default function TasksPanel() {
     } finally {
       setLoading(false)
     }
-  }, [tab, filter])
+  }, [tab, year, filter])
 
   useEffect(() => { load() }, [load])
 
   const loadCounts = useCallback(() => {
-    api.get('/tasks/counts').then(r => setCounts({ ...r.data.buckets, returned: r.data.returned })).catch(() => setCounts({}))
-  }, [])
+    api.get(`/tasks/counts?year=${year}`).then(r => setCounts({ ...r.data.buckets, returned: r.data.returned })).catch(() => setCounts({}))
+  }, [year])
 
   useEffect(() => { loadCounts() }, [loadCounts, tab])
 
@@ -61,6 +64,11 @@ export default function TasksPanel() {
     setTab(value)
     setFilter(EMPTY_FILTER)
     setExpanded({})
+  }
+
+  const changeYear = (value) => {
+    setYear(value)
+    setFilter(f => ({ ...f, page: 1 }))
   }
 
   const handleDelete = async (e, task) => {
@@ -112,6 +120,12 @@ export default function TasksPanel() {
           <option value="team">{t('dash.group.team')}</option>
         </select>
         <span className="panel-head__meta">{t('dash.total', { n: data.total })}</span>
+        <select className="form-input" value={year} title={t('tasks.year')} aria-label={t('tasks.year')}
+          onChange={e => changeYear(e.target.value)}
+          style={{ width: 'auto', padding: '4px 8px', fontSize: 12 }}>
+          {years.map(y => <option key={y} value={y}>{t('tasks.yearOption', { y })}</option>)}
+          <option value={ALL_YEARS}>{t('tasks.allYears')}</option>
+        </select>
         {counts.returned > 0 && (
           <span className="panel-head__meta">
             {t('dash.count.returned')}: <strong>{counts.returned}</strong>
