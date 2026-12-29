@@ -9,6 +9,7 @@ export default {
   'home.myProjects': 'Мои проекты',
   'home.myTasks': 'Мои задачи',
   'home.review': 'На проверке',
+  'home.inclReview': 'из них на проверке: {n}',
   'home.review.sub': 'задач · проектов: {n}',
   'home.dueSoon': 'Скоро срок',
   'home.dueSoon.sub': 'срок в ближайшие {n} дн.',

@@ -9,6 +9,7 @@ export default {
   'home.myProjects': 'Mening loyihalarim',
   'home.myTasks': 'Mening vazifalarim',
   'home.review': 'Tekshiruvda',
+  'home.inclReview': 'shundan tekshiruvda: {n}',
   'home.review.sub': 'vazifa · loyihalar: {n}',
   'home.dueSoon': 'Muddati yaqin',
   'home.dueSoon.sub': '{n} kun ichida tugaydigan vazifa',

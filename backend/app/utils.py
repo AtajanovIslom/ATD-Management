@@ -457,16 +457,18 @@ def in_bucket(item, bucket):
 def bucket_counts(items):
     """Oynalar bo'yicha sonlar — ro'yxat sahifalari va asosiy sahifa uchun.
 
-    active + overdue + completed = total: bekor qilingan va nofaol (vaqtincha
-    to'xtatilgan) ishlar jamiga kirmaydi. `review` — active/overdue ichidan.
+    total — bekor qilingan va nofaol (vaqtincha to'xtatilgan) ishlardan boshqa
+    hammasi. Vazifada `review` alohida: active + overdue + review + completed =
+    total. Loyihada u active/overdue ichidan (bitta bosqichi tekshiruvda
+    bo'lgan loyihaning qolgan ishlari davom etadi).
     """
     counts = dict.fromkeys(('active', 'overdue', 'completed', 'cancelled', 'inactive', 'review'), 0)
     for it in items:
         key = it.bucket()
         counts[key] = counts.get(key, 0) + 1
-        if it.in_review:
+        if it.in_review and key != 'review':
             counts['review'] += 1
-    counts['total'] = counts['active'] + counts['overdue'] + counts['completed']
+    counts['total'] = len(items) - counts['cancelled'] - counts['inactive']
     return counts
 
 

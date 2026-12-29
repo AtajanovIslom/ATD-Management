@@ -39,6 +39,7 @@
   --chart-active: #3b82f6;
   --chart-done: #0fae86;
   --chart-late: #ef4444;
+  --chart-review: #d97706;
 }
 
 [data-theme="light"] {
@@ -71,6 +72,7 @@
   --chart-active: #3b82f6;
   --chart-done: #059669;
   --chart-late: #dc2626;
+  --chart-review: #d97706;
 }
 
 html, body {
@@ -674,6 +676,7 @@ table tr:last-child td {
 }
 .summary-card__number { font-size: 56px; font-weight: 800; line-height: 1.1; color: var(--text-white); }
 .summary-card__title { font-size: 13px; font-weight: 600; color: var(--text-secondary); text-align: center; }
+.summary-card__note { margin-top: 2px; font-size: 11px; color: var(--text-secondary); }
 .summary-card__rows { flex: 1 1 55%; display: flex; flex-direction: column; gap: 6px; }
 .summary-card__row {
   flex: 1;

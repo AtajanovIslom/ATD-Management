@@ -288,10 +288,12 @@ def home_stats():
         data['employees'] = {'total': len(rows), 'busy': len(busy)}
         data['workload'] = busy[:HOME_WORKLOAD]
     else:
-        def split(items, is_done, is_late):
-            row = {'completed': 0, 'active': 0, 'overdue': 0}
+        def split(items, review_status, is_late):
+            row = {'completed': 0, 'review': 0, 'active': 0, 'overdue': 0}
             for it in items:
-                row['completed' if is_done(it) else 'overdue' if is_late(it) else 'active'] += 1
+                row['completed' if it.status == 'completed'
+                    else 'review' if it.status == review_status
+                    else 'overdue' if is_late(it) else 'active'] += 1
             return row
 
         stages = [s for p in projects
@@ -301,10 +303,10 @@ def home_stats():
             InteractiveRequest.assigned_to == actor.id,
             InteractiveRequest.status != 'rejected').all()
         data['my_work'] = {
-            'tasks': {k: task_counts[k] for k in ('completed', 'active', 'overdue')},
-            'stages': split(stages, lambda s: s.status == 'completed', lambda s: s.is_overdue),
+            'tasks': {k: task_counts[k] for k in ('completed', 'review', 'active', 'overdue')},
+            'stages': split(stages, 'review', lambda s: s.is_overdue),
             # Arizada muddat yo'q — kechikkan bo'lmaydi
-            'requests': split(requests, lambda r: r.status == 'completed', lambda r: False),
+            'requests': split(requests, 'pending_review', lambda r: False),
         }
 
     return jsonify(data)

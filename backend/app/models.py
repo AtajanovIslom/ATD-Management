@@ -1326,9 +1326,13 @@ class Task(db.Model):
         return self.status == 'review'
 
     def bucket(self):
-        """Ro'yxat oynasi: active | overdue | completed | cancelled.
-        Har vazifa faqat bittasiga tushadi (Project.bucket ga qarang)."""
+        """Ro'yxat oynasi: active | review | overdue | completed | cancelled.
+        Har vazifa faqat bittasiga tushadi. Tekshiruvga topshirilgani (kech
+        topshirilgan bo'lsa ham) faqat "Tekshiruvda" turadi — ijrochi ishini
+        qilib bo'lgan, navbat rahbarda."""
         status = self.status or 'active'
+        if self.in_review:
+            return 'review'
         if status in self.ACTIVE_STATUSES:
             return 'overdue' if self.is_overdue else 'active'
         return status

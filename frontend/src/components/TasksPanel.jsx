@@ -17,11 +17,10 @@ const TABS = ['review', 'active', 'overdue', 'completed', 'cancelled']
 /**
  * "Vazifalar" sahifasidagi ro'yxat.
  *
- * Har bir holat alohida oynada: Tekshiruvda, Faol (muddati o'tmagan ishlar),
- * Kechikkan, Tugallangan, Bekor qilingan. Faol va Kechikkan bir-birini
- * takrorlamaydi; Tekshiruvda — ular ichidan. Ro'yxat va sonlar tanlangan
- * yilda yaratilgan vazifalarniki (standart — joriy yil). Har oynada 12 tadan sahifalash, boshqarma yoki guruh
- * kesimida saralash mumkin.
+ * Har bir vazifa faqat bitta oynada: Tekshiruvda, Faol (muddati o'tmagan
+ * ishlar), Kechikkan, Tugallangan yoki Bekor qilingan. Ro'yxat va sonlar
+ * tanlangan yilda yaratilgan vazifalarniki (standart — joriy yil). Har oynada
+ * 12 tadan sahifalash, boshqarma yoki guruh kesimida saralash mumkin.
  */
 export default function TasksPanel() {
   const { isDeptAdmin } = useAuth()

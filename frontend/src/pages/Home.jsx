@@ -8,6 +8,7 @@ import { HBars, Legend } from '../components/Charts'
 const COLORS = {
   active: 'var(--chart-active)',
   completed: 'var(--chart-done)',
+  review: 'var(--chart-review)',
   overdue: 'var(--chart-late)',
 }
 
@@ -57,6 +58,7 @@ export default function Home() {
         <SummaryCard icon="🚀" counts={projects} base={canSeeProjects ? '/projects' : null}
           title={leader ? t('home.projects') : t('home.myProjects')} />
         <SummaryCard icon="📝" counts={tasks} base={canSeeTasks ? '/tasks' : null} query="&year=all"
+          note={tasks.review > 0 && t('home.inclReview', { n: tasks.review })}
           title={leader ? t('home.tasks') : t('home.myTasks')} />
       </div>
 
@@ -100,13 +102,14 @@ function MaybeLink({ to, className, children }) {
 
 /** Chapda jami son, o'ngda ustma-ust: faol / bajarilgan / kechikkan.
  *  Sonlar barcha yillarniki, shuning uchun vazifalar havolasi ham `year=all`. */
-function SummaryCard({ icon, title, counts, base, query = '' }) {
+function SummaryCard({ icon, title, counts, base, query = '', note }) {
   const { t } = useI18n()
   return (
     <div className="summary-card">
       <MaybeLink to={base && `${base}?tab=active${query}`} className="summary-card__total">
         <span className="summary-card__number">{counts.total}</span>
         <span className="summary-card__title">{icon} {title}</span>
+        {note && <span className="summary-card__note">{note}</span>}
       </MaybeLink>
       <div className="summary-card__rows">
         {['active', 'completed', 'overdue'].map(key => (
@@ -179,7 +182,8 @@ function Workload({ rows }) {
 
 function MyWork({ work }) {
   const { t } = useI18n()
-  const keys = ['completed', 'active', 'overdue']
+  // Bo'laklar tartibi muhim: yonma-yon ranglar bir-biridan ajralib tursin
+  const keys = ['completed', 'review', 'active', 'overdue']
   const rows = ['tasks', 'stages', 'requests']
     .map(kind => ({
       key: kind, label: t(`home.myWork.${kind}`),
