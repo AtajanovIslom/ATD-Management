@@ -185,7 +185,7 @@ export default function EmployeeReports() {
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {!isLeader && (
-            <Link to="/create-task" className="btn btn-outline">📝 {t('er.createTask')}</Link>
+            <Link to="/tasks?new=1" className="btn btn-outline">📝 {t('er.createTask')}</Link>
           )}
           <div style={{ position: 'relative' }}>
             <button className="btn btn-primary" disabled={!!downloading || !report}

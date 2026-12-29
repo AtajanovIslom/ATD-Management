@@ -78,9 +78,9 @@ export function TimelineChart({ data, series, labelOf }) {
 
 /**
  * rows: [{ label, sub?, total, parts: [{ value, color, label }] }]
- * Barcha qatorlar bitta maksimumga nisbatan chiziladi.
+ * Barcha qatorlar bitta maksimumga nisbatan chiziladi. `gap` — bo'laklar orasi (px).
  */
-export function HBars({ rows, max, emptyText }) {
+export function HBars({ rows, max, emptyText, gap = 0 }) {
   if (!rows || rows.length === 0) {
     return <div style={{ color: 'var(--text-muted)', fontSize: 12, padding: 8 }}>{emptyText}</div>
   }
@@ -93,7 +93,7 @@ export function HBars({ rows, max, emptyText }) {
             {r.label}
             {r.sub && <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>{r.sub}</div>}
           </div>
-          <div style={{ display: 'flex', height: 14, background: 'var(--bg-input)', borderRadius: 3, overflow: 'hidden' }}>
+          <div style={{ display: 'flex', gap, height: 14, background: 'var(--bg-input)', borderRadius: 3, overflow: 'hidden' }}>
             {r.parts.filter(p => p.value > 0).map((p, j) => (
               <div key={j} title={`${p.label}: ${p.value}`}
                 style={{ width: `${(p.value / m) * 100}%`, background: p.color, minWidth: 2 }} />

@@ -3,16 +3,15 @@ import { useAuth } from './context/AuthContext'
 import { useI18n } from './i18n'
 import Login from './pages/Login'
 import Register from './pages/Register'
-import AdminDashboard from './pages/AdminDashboard'
-import CreateProject from './pages/CreateProject'
+import Home from './pages/Home'
+import Projects from './pages/Projects'
+import Tasks from './pages/Tasks'
 import ManageUsers from './pages/ManageUsers'
 import ManageTeams from './pages/ManageTeams'
 import ManageDepartments from './pages/ManageDepartments'
 import ManageRoles from './pages/ManageRoles'
 import ProjectDetail from './pages/ProjectDetail'
-import CreateTask from './pages/CreateTask'
 import TaskDetail from './pages/TaskDetail'
-import UserDashboard from './pages/UserDashboard'
 import Statistics from './pages/Statistics'
 import InteractiveServicesAdmin from './pages/InteractiveServicesAdmin'
 import InteractiveRequests from './pages/InteractiveRequests'
@@ -26,7 +25,7 @@ import TaskNotifier from './components/TaskNotifier'
 import Navbar from './components/Navbar'
 
 export default function App() {
-  const { user, isDeptAdmin, canView, pages, pagesLoaded, home } = useAuth()
+  const { user, canView, canSeeProjects, canSeeTasks, pages, pagesLoaded, home } = useAuth()
   const { t } = useI18n()
 
   if (!user) {
@@ -80,9 +79,12 @@ export default function App() {
               (backend: utils.DEFAULT_ROLE_PAGES + role_pages jadvali).
               Bosh Administrator uni /roles sahifasidan o'zgartiradi. */}
 
-          {canView('dashboard') && (
-            <Route path="/" element={isDeptAdmin ? <AdminDashboard /> : <UserDashboard />} />
-          )}
+          {canView('dashboard') && <Route path="/" element={<Home />} />}
+          {canSeeProjects && <Route path="/projects" element={<Projects />} />}
+          {canSeeTasks && <Route path="/tasks" element={<Tasks />} />}
+          {/* Yaratish formasi endi ro'yxat sahifasi ichida — eski havolalar */}
+          <Route path="/create-project" element={<Navigate to="/projects?new=1" replace />} />
+          <Route path="/create-task" element={<Navigate to="/tasks?new=1" replace />} />
           {canView('reminders') && <Route path="/reminders" element={<Reminders />} />}
           {/* Ikkalasi ham bitta sahifa: xodimga — "Hisobotlarim" (o'zi topshirgan
               vazifalari), rahbarga — "Xodim hisobotlari" (bo'ysunuvchilari).
@@ -92,11 +94,6 @@ export default function App() {
             <Route path="/department-work-logs" element={<EmployeeReports />} />
           )}
           {canView('statistics') && <Route path="/statistics" element={<Statistics />} />}
-          {canView('create_project') && <Route path="/create-project" element={<CreateProject />} />}
-          {/* Oddiy xodim matritsadan qat'i nazar o'zi uchun vazifa yarata oladi */}
-          {(canView('create_task') || (!isDeptAdmin && user.role !== 'agent')) && (
-            <Route path="/create-task" element={<CreateTask />} />
-          )}
           {canView('teams') && <Route path="/teams" element={<ManageTeams />} />}
           {canView('departments') && <Route path="/departments" element={<ManageDepartments />} />}
           {canView('users') && <Route path="/users" element={<ManageUsers />} />}

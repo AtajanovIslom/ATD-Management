@@ -35,6 +35,10 @@
   --radius: 10px;
   --radius-lg: 14px;
   --shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+  /* Chart ranglari — rang ajrata olmaydiganlar uchun ham tekshirilgan */
+  --chart-active: #3b82f6;
+  --chart-done: #0fae86;
+  --chart-late: #ef4444;
 }
 
 [data-theme="light"] {
@@ -64,6 +68,9 @@
   --text-muted: #94a3b8;
   --text-white: #0f172a;
   --shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+  --chart-active: #3b82f6;
+  --chart-done: #059669;
+  --chart-late: #dc2626;
 }
 
 html, body {
@@ -543,7 +550,7 @@ table tr:last-child td {
 }
 
 /* Holat oynalari (Faol / Tugallangan / Bekor qilingan / Nofaol) */
-/* Boshqaruv panelidagi "Loyihalar" / "Vazifalar" bo'limlari */
+/* "Loyihalar" / "Vazifalar" sahifalaridagi ro'yxatlar */
 .panel-head {
   display: flex;
   align-items: center;
@@ -631,6 +638,144 @@ table tr:last-child td {
 .status-tab-active .status-tab-count {
   background: var(--accent, #6366f1);
   color: #fff;
+}
+
+.status-tab .status-tab-count--danger {
+  background: var(--danger);
+  color: #fff;
+}
+
+/* Asosiy sahifa — keng ekranda butun kontent bitta ekranga sig'adi:
+   pastki panellar qolgan balandlikni oladi, uzun ro'yxat o'z ichida suriladi. */
+.home { display: flex; flex-direction: column; gap: 14px; }
+.home__header { margin-bottom: 0; }
+.home__date { font-size: 13px; color: var(--text-secondary); }
+
+.home__cards { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.home__tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+.home__panels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+
+.summary-card, .home-tile, .home-panel {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  min-width: 0;
+}
+
+.summary-card { display: flex; gap: 16px; padding: 14px; }
+.summary-card__total {
+  flex: 1 1 45%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius);
+  color: inherit;
+}
+.summary-card__number { font-size: 56px; font-weight: 800; line-height: 1.1; color: var(--text-white); }
+.summary-card__title { font-size: 13px; font-weight: 600; color: var(--text-secondary); text-align: center; }
+.summary-card__rows { flex: 1 1 55%; display: flex; flex-direction: column; gap: 6px; }
+.summary-card__row {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.summary-card__row strong { margin-left: auto; font-size: 18px; color: var(--text-white); }
+.summary-card__dot { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+a.summary-card__total:hover, a.summary-card__row:hover { background: var(--bg-card-hover); }
+a.summary-card__row:hover { outline: 1px solid var(--border-light); }
+
+.home-tile { display: flex; flex-direction: column; padding: 10px 14px; color: inherit; }
+a.home-tile:hover { border-color: var(--primary); }
+.home-tile__label { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.home-tile__value { font-size: 24px; font-weight: 700; line-height: 1.25; color: var(--text-white); }
+.home-tile__sub {
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-panel { display: flex; flex-direction: column; padding: 12px 14px; }
+.home-panel h2 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 14px;
+  color: var(--text-white);
+}
+.home-panel h2 small { font-size: 11px; font-weight: 400; color: var(--text-secondary); }
+.home-panel__body { flex: 1; min-height: 0; overflow-y: auto; }
+.home-panel__empty { font-size: 13px; color: var(--text-secondary); }
+
+.month-chart { flex: 1; display: flex; gap: 6px; min-height: 130px; }
+.month-chart__col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.month-chart__bars {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+  border-bottom: 1px solid var(--border-light);
+}
+.month-chart__slot {
+  flex: 0 1 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  font-size: 10px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+/* flex-grow 0..1 — ustun balandligi bo'sh joyning shu ulushi */
+.month-chart__slot > div { flex-basis: 0; border-radius: 4px 4px 0 0; }
+.month-chart__label { padding-top: 4px; font-size: 10px; text-align: center; color: var(--text-secondary); }
+
+.attention-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+.attention-row:last-child { border-bottom: none; }
+.attention-row:hover { background: var(--bg-card-hover); }
+.attention-row small {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.attention-row__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attention-row__meta { flex-shrink: 0; text-align: right; font-weight: 600; }
+.attention-row__meta--overdue, .attention-row__meta--returned { color: var(--danger); }
+.attention-row__meta--soon { color: var(--warning); }
+
+@media (min-width: 1101px) {
+  .home { height: calc(100vh - 48px); min-height: 540px; }
+  .home__panels { flex: 1; min-height: 0; }
+  .home-panel { min-height: 0; }
+  .month-chart { min-height: 0; }
+}
+@media (max-width: 1100px) {
+  .home__tiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .home__panels { grid-template-columns: 1fr; }
+  .month-chart { min-height: 170px; }
+}
+@media (max-width: 700px) {
+  .home__cards { grid-template-columns: 1fr; }
 }
 
 /* Priority */

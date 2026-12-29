@@ -42,13 +42,17 @@ WORKER_ROLES = ('user', 'agent')
 # =========================================================================
 
 PAGES = [
-    {'key': 'dashboard',            'path': '/',                     'icon': '📊',   'label': 'Boshqaruv paneli'},
+    {'key': 'dashboard',            'path': '/',                     'icon': '🏠',   'label': 'Asosiy sahifa'},
+    {'key': 'projects',             'path': '/projects',             'icon': '🚀',   'label': 'Loyihalar'},
+    {'key': 'tasks',                'path': '/tasks',                'icon': '📝',   'label': 'Vazifalar'},
     {'key': 'reminders',            'path': '/reminders',            'icon': '🗓️',  'label': 'Eslatmalarim'},
     {'key': 'work_logs',            'path': '/work-logs',            'icon': '📓',   'label': 'Hisobotlarim'},
     {'key': 'department_work_logs', 'path': '/department-work-logs', 'icon': '👥',   'label': 'Xodim hisobotlari'},
     {'key': 'statistics',           'path': '/statistics',           'icon': '📈',   'label': 'Statistika'},
-    {'key': 'create_project',       'path': '/create-project',       'icon': '🚀',   'label': 'Loyiha yaratish'},
-    {'key': 'create_task',          'path': '/create-task',          'icon': '📝',   'label': 'Vazifa yaratish'},
+    # Yaratish — alohida sahifa emas: ro'yxat sahifasidagi tugma va forma.
+    # Kalit huquq sifatida qoladi (can_create_project shunga qaraydi).
+    {'key': 'create_project',       'path': '/projects',             'icon': '➕',   'label': 'Loyiha yaratish'},
+    {'key': 'create_task',          'path': '/tasks',                'icon': '➕',   'label': 'Vazifa yaratish'},
     {'key': 'teams',                'path': '/teams',                'icon': '👥',   'label': 'Guruhlar'},
     {'key': 'departments',          'path': '/departments',          'icon': '🏢',   'label': 'Boshqarmalar'},
     {'key': 'users',                'path': '/users',                'icon': '🧑‍💻', 'label': 'Xodimlar'},
@@ -65,32 +69,32 @@ PAGE_KEYS = tuple(p['key'] for p in PAGES)
 # Xodimga "Vazifa yaratish" qo'shildi — u faqat o'zi uchun vazifa yaratadi.
 DEFAULT_ROLE_PAGES = {
     'superadmin': [
-        'dashboard', 'reminders', 'department_work_logs', 'statistics',
+        'dashboard', 'projects', 'tasks', 'reminders', 'department_work_logs', 'statistics',
         'create_project', 'create_task', 'teams', 'departments', 'users',
         'interactive_services', 'interactive_requests', 'roles', 'audit_logs',
     ],
     'director': [
-        'dashboard', 'reminders', 'department_work_logs', 'statistics',
+        'dashboard', 'projects', 'tasks', 'reminders', 'department_work_logs', 'statistics',
         'create_project', 'create_task', 'teams', 'departments', 'users',
         'interactive_services', 'interactive_requests', 'roles', 'audit_logs',
     ],
     # Direktor o'rinbosari barchasini ko'radi, lekin rol bera olmaydi
     'deputy_director': [
-        'dashboard', 'reminders', 'department_work_logs', 'statistics',
+        'dashboard', 'projects', 'tasks', 'reminders', 'department_work_logs', 'statistics',
         'create_project', 'create_task', 'teams', 'departments', 'users',
         'interactive_services', 'interactive_requests', 'audit_logs',
     ],
     'admin': [
-        'dashboard', 'reminders', 'department_work_logs', 'statistics',
+        'dashboard', 'projects', 'tasks', 'reminders', 'department_work_logs', 'statistics',
         'create_project', 'create_task', 'teams', 'departments', 'users',
         'interactive_services', 'interactive_requests',
     ],
     'department_admin': [
-        'dashboard', 'reminders', 'department_work_logs', 'statistics',
+        'dashboard', 'projects', 'tasks', 'reminders', 'department_work_logs', 'statistics',
         'create_project', 'create_task', 'users',
     ],
     'user': [
-        'dashboard', 'reminders', 'work_logs', 'create_task',
+        'dashboard', 'projects', 'tasks', 'reminders', 'work_logs', 'create_task',
     ],
     # Agent — faqat interaktiv arizalar oynasi
     'agent': [
@@ -443,6 +447,27 @@ def is_admin_or_above(role):
 def is_dept_admin_or_above(role):
     """Bo'lim rahbari va undan yuqori"""
     return role in FULL_ACCESS_ROLES or role in ('admin', 'department_admin')
+
+
+def in_bucket(item, bucket):
+    """Loyiha/vazifa ro'yxatning shu oynasiga tushadimi (Project/Task.bucket)."""
+    return item.in_review if bucket == 'review' else item.bucket() == bucket
+
+
+def bucket_counts(items):
+    """Oynalar bo'yicha sonlar — ro'yxat sahifalari va asosiy sahifa uchun.
+
+    active + overdue + completed = total: bekor qilingan va nofaol (vaqtincha
+    to'xtatilgan) ishlar jamiga kirmaydi. `review` — active/overdue ichidan.
+    """
+    counts = dict.fromkeys(('active', 'overdue', 'completed', 'cancelled', 'inactive', 'review'), 0)
+    for it in items:
+        key = it.bucket()
+        counts[key] = counts.get(key, 0) + 1
+        if it.in_review:
+            counts['review'] += 1
+    counts['total'] = counts['active'] + counts['overdue'] + counts['completed']
+    return counts
 
 
 def is_any_admin(role):

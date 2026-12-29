@@ -358,11 +358,27 @@ def _init_database(app):
                 CONSTRAINT uq_role_permissions_role_perm UNIQUE (role, permission)
             )""",
             "CREATE INDEX IF NOT EXISTS idx_role_permissions_role ON role_permissions(role)",
-            # "Loyihalar" va "Vazifalar" alohida sahifa emas — ular yana
-            # boshqaruv paneli ichidagi bo'limlar. Matritsadagi eski yozuvlar
-            # kod tomonidan e'tiborga olinmaydi, jadvalni ham tozalab qo'yamiz.
-            "DELETE FROM role_pages WHERE page IN ('projects', 'tasks')",
-            "DELETE FROM user_pages WHERE page IN ('projects', 'tasks')",
+            # "Loyihalar" va "Vazifalar" yana alohida sahifa (ilgari boshqaruv
+            # paneli ichida edi). Matritsasi yoki shaxsiy ruxsati oldin
+            # saqlangan rol/xodimda bu sahifalar uchun yozuv yo'q — boshqaruv
+            # paneli yoki yaratish sahifasi ochiq bo'lganlarga ochiladi, ya'ni
+            # hech kim ro'yxatini yo'qotmaydi. Yozuv bor joyga tegilmaydi.
+            """INSERT INTO role_pages (role, page, allowed, updated_at)
+               SELECT rp.role, p.page,
+                      BOOL_OR(rp.allowed AND rp.page IN ('dashboard', p.create_page)), NOW()
+                 FROM role_pages rp
+                CROSS JOIN (VALUES ('projects', 'create_project'),
+                                   ('tasks', 'create_task')) AS p(page, create_page)
+                GROUP BY rp.role, p.page
+               ON CONFLICT (role, page) DO NOTHING""",
+            """INSERT INTO user_pages (user_id, page, allowed, updated_at)
+               SELECT up.user_id, p.page,
+                      BOOL_OR(up.allowed AND up.page IN ('dashboard', p.create_page)), NOW()
+                 FROM user_pages up
+                CROSS JOIN (VALUES ('projects', 'create_project'),
+                                   ('tasks', 'create_task')) AS p(page, create_page)
+                GROUP BY up.user_id, p.page
+               ON CONFLICT (user_id, page) DO NOTHING""",
             # O'qilmagan xatlarni yuborish belgisi. Ustun birinchi marta
             # qo'shilganda allaqachon ulangan qutilar uchun ham yoqiladi —
             # ularga o'qilmagan xatlar bir marta yuboriladi.

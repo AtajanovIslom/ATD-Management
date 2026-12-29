@@ -1026,6 +1026,38 @@ class Project(db.Model):
         return self.status not in (self.STATUS_COMPLETED, self.STATUS_CANCELLED) \
             and self.all_stages_done()
 
+    @property
+    def is_overdue(self):
+        """Kechikkan — faol loyiha muddati o'tgan. Barcha bosqichlari tayyor,
+        faqat rahbar yakunlashini kutayotgan loyiha oxirgi bosqich tugagan
+        vaqtga qarab baholanadi (vazifadagi submitted_at kabi)."""
+        if (self.status or 'active') != self.STATUS_ACTIVE or not self.deadline:
+            return False
+        at = datetime.utcnow()
+        if self.all_stages_done():
+            done = [Task._naive(s.completed_at) for s in self.stages if s.completed_at]
+            at = max(done) if done else at
+        return at > Task._naive(self.deadline)
+
+    @property
+    def in_review(self):
+        """Rahbar qarorini kutyapti: tekshiruvdagi bosqichi bor yoki barcha
+        bosqichlari tayyor, lekin loyiha hali yakunlanmagan."""
+        if (self.status or 'active') != self.STATUS_ACTIVE:
+            return False
+        return self.can_finish() or any(s.status == 'review' for s in self.stages)
+
+    def bucket(self):
+        """Ro'yxat oynasi: active | overdue | completed | cancelled | inactive.
+        Har loyiha faqat bittasiga tushadi, shuning uchun sonlar jami bilan
+        mos keladi. "Tekshiruvda" oynasi ulardan mustaqil (in_review)."""
+        status = self.status or 'active'
+        if status == 'on_hold':
+            return self.STATUS_INACTIVE
+        if status == self.STATUS_ACTIVE and self.is_overdue:
+            return 'overdue'
+        return status
+
     def department(self):
         """Loyiha tegishli bo'lgan boshqarma — yaratuvchisi bo'yicha."""
         return self.creator.managed_department if self.creator else None
@@ -1076,6 +1108,8 @@ class Project(db.Model):
             'teams': [{'id': t.id, 'name': t.name, 'member_count': len(t.members)} for t in self.teams],
             'stage_count': len(self.stages),
             'current_stage_name': cur.name if cur else None,
+            'is_overdue': self.is_overdue,
+            'in_review': self.in_review,
             'progress': self.progress_percent(),
             'can_finish': self.can_finish(),
             **self._status_fields(),
@@ -1286,6 +1320,18 @@ class Task(db.Model):
                 at = self.completed_at
             return at is not None and self._naive(at) > dl
         return datetime.utcnow() > dl
+
+    @property
+    def in_review(self):
+        return self.status == 'review'
+
+    def bucket(self):
+        """Ro'yxat oynasi: active | overdue | completed | cancelled.
+        Har vazifa faqat bittasiga tushadi (Project.bucket ga qarang)."""
+        status = self.status or 'active'
+        if status in self.ACTIVE_STATUSES:
+            return 'overdue' if self.is_overdue else 'active'
+        return status
 
     def to_dict(self):
         return {

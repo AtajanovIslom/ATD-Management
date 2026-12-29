@@ -100,7 +100,7 @@ export default function TaskDetail() {
     if (!window.confirm(t('task.delete.confirm'))) return
     try {
       await api.delete(`/tasks/${id}`)
-      navigate('/')
+      navigate('/tasks')
     } catch (err) {
       alert(err.response?.data?.error || t('state.error'))
     }

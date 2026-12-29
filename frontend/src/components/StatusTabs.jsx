@@ -1,6 +1,6 @@
 /**
  * Holat oynalari (Faol / Tugallangan / Bekor qilingan / Nofaol).
- * `tabs` — [{ value, label, count }] ko'rinishida.
+ * `tabs` — [{ value, label, count, danger }] ko'rinishida (`danger` — soni qizil).
  */
 export default function StatusTabs({ tabs, value, onChange }) {
   return (
@@ -13,7 +13,7 @@ export default function StatusTabs({ tabs, value, onChange }) {
             className={`status-tab ${active ? 'status-tab-active' : ''}`}>
             {tab.label}
             {tab.count != null && (
-              <span className="status-tab-count">{tab.count}</span>
+              <span className={`status-tab-count ${tab.danger ? 'status-tab-count--danger' : ''}`}>{tab.count}</span>
             )}
           </button>
         )

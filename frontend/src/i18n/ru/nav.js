@@ -1,6 +1,6 @@
 // Левое меню
 export default {
-  'nav.dashboard': 'Панель управления',
+  'nav.dashboard': 'Главная',
   'nav.projects': 'Проекты',
   'nav.tasks': 'Задачи',
   'nav.reminders': 'Мои напоминания',

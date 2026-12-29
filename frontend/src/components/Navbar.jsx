@@ -14,7 +14,7 @@ const ROLE_ICONS = {
 }
 
 export default function Navbar() {
-  const { user, logout, isAdmin, canView } = useAuth()
+  const { user, logout, isAdmin, canView, canSeeProjects, canSeeTasks } = useAuth()
   const { theme, toggleTheme } = useTheme()
   const { t } = useI18n()
   const location = useLocation()
@@ -77,13 +77,13 @@ export default function Navbar() {
           /permissions/my-pages). Bosh Administrator uni /roles sahifasidagi
           "Rol va sahifalar" bo'limida o'zgartiradi. */}
       <nav className="sidebar-nav">
-        {canView('dashboard') && link('/', '📊', t('nav.dashboard'), true)}
+        {canView('dashboard') && link('/', '🏠', t('nav.dashboard'), true)}
+        {canSeeProjects && link('/projects', '🚀', t('nav.projects'))}
+        {canSeeTasks && link('/tasks', '📝', t('nav.tasks'))}
         {canView('reminders') && link('/reminders', '🗓️', t('nav.reminders'))}
         {canView('work_logs') && link('/work-logs', '📓', t('nav.workLogs'))}
         {canView('department_work_logs') && link('/department-work-logs', '👥', t('nav.departmentWorkLogs'))}
         {canView('statistics') && link('/statistics', '📈', t('nav.statistics'))}
-        {canView('create_project') && link('/create-project', '🚀', t('nav.createProject'))}
-        {canView('create_task') && link('/create-task', '📝', t('nav.createTask'))}
         {canView('teams') && link('/teams', '👥', t('nav.teams'))}
         {canView('departments') && link('/departments', '🏢', t('nav.departments'))}
         {/* Boshqarma rahbari va yuqorisi butun xodimlar ro'yxatini, bo'lim

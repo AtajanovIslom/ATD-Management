@@ -11,6 +11,7 @@ from app.models import (
 from app.utils import (
     get_scope, is_any_admin, is_admin_or_above,
     log_audit, has_permission, scope_user_ids, FULL_ACCESS_ROLES,
+    in_bucket, bucket_counts,
 )
 from app.services import events
 
@@ -265,6 +266,7 @@ def task_counts():
         'review': sum(1 for t in tasks if t.status == 'review'),
         'returned': sum(1 for t in tasks if t.status == 'returned'),
         'overdue': sum(1 for t in tasks if t.is_overdue),
+        'buckets': bucket_counts(tasks),
     })
 
 
@@ -274,6 +276,8 @@ def browse_tasks():
     """Kengaytirilgan ro'yxat: filtr + guruhlash + paginatsiya.
 
     Query params:
+      bucket  = active|review|overdue|completed|cancelled — sahifadagi oyna.
+                Berilsa `status` hisobga olinmaydi.
       status  = active|in_progress|review|returned|completed|all  (default: all)
       group   = department|team|none  (default: none)
       q       = xodim ismi yoki tabel raqami (search)
@@ -290,8 +294,11 @@ def browse_tasks():
     # 'active' — barcha ishdagi (active/in_progress/review/returned);
     #            tugallangan va bekor qilinganlar bunga kirmaydi
     # boshqa qiymatlar — aynan shu status
+    bucket = (request.args.get('bucket') or '').strip()
     status = (request.args.get('status') or 'all').strip()
-    if status == 'active':
+    if bucket:
+        all_tasks = [t for t in all_tasks if in_bucket(t, bucket)]
+    elif status == 'active':
         all_tasks = [t for t in all_tasks if (t.status or 'active') in Task.ACTIVE_STATUSES]
     elif status and status != 'all':
         all_tasks = [t for t in all_tasks if (t.status or '') == status]

@@ -13,8 +13,7 @@ export function statusClass(status) {
 }
 
 /**
- * Loyiha kartochkasi — boshqaruv panelida va "Loyihalar" sahifasida bir xil
- * ko'rinishda ishlatiladi.
+ * Loyiha kartochkasi — "Loyihalar" sahifasidagi ro'yxatda.
  */
 export default function ProjectCard({ project: p, index = 0 }) {
   const navigate = useNavigate()
@@ -32,6 +31,7 @@ export default function ProjectCard({ project: p, index = 0 }) {
         {p.status === 'completed' && p.completed_at
           ? <span>{t('projects.finishedAt')}: {fmt(p.completed_at)}</span>
           : <span>{t('dash.deadlineLabel')}: {fmt(p.deadline)}</span>}
+        {p.is_overdue && <span style={{ color: 'var(--danger)' }}>⚠️ {t('status.overdue')}</span>}
       </div>
       <div className="progress-bar-wrap">
         <div className="progress-bar">

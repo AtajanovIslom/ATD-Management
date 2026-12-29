@@ -5,22 +5,26 @@ import { useI18n } from '../i18n'
 import TaskCard from './TaskCard'
 import StatusTabs from './StatusTabs'
 import Pagination from './Pagination'
+import useListTab from './useListTab'
 
 const PER_PAGE = 12
 
 const EMPTY_FILTER = { q: '', from: '', to: '', group: 'none', page: 1 }
 
+const TABS = ['review', 'active', 'overdue', 'completed', 'cancelled']
+
 /**
- * Boshqaruv panelidagi "Vazifalar" bo'limi.
+ * "Vazifalar" sahifasidagi ro'yxat.
  *
- * Har bir holat alohida oynada: Faol (ishdagi barcha vazifalar), Tugallangan,
- * Bekor qilingan. Har oynada 12 tadan sahifalash, boshqarma yoki guruh
+ * Har bir holat alohida oynada: Tekshiruvda, Faol (muddati o'tmagan ishlar),
+ * Kechikkan, Tugallangan, Bekor qilingan. Faol va Kechikkan bir-birini
+ * takrorlamaydi; Tekshiruvda — ular ichidan. Har oynada 12 tadan sahifalash, boshqarma yoki guruh
  * kesimida saralash mumkin.
  */
-export default function TasksPanel({ title }) {
+export default function TasksPanel() {
   const { isDeptAdmin } = useAuth()
   const { t } = useI18n()
-  const [tab, setTab] = useState('active')
+  const [tab, setTab] = useListTab(TABS)
   const [filter, setFilter] = useState(EMPTY_FILTER)
   const [data, setData] = useState({ total: 0, tasks: [], groups: null, pages: 1, page: 1 })
   const [counts, setCounts] = useState({})
@@ -29,7 +33,7 @@ export default function TasksPanel({ title }) {
 
   const load = useCallback(async () => {
     setLoading(true)
-    const params = new URLSearchParams({ status: tab, per_page: PER_PAGE })
+    const params = new URLSearchParams({ bucket: tab, per_page: PER_PAGE })
     Object.entries(filter).forEach(([k, v]) => {
       if (v !== '' && v != null) params.set(k, v)
     })
@@ -46,7 +50,7 @@ export default function TasksPanel({ title }) {
   useEffect(() => { load() }, [load])
 
   const loadCounts = useCallback(() => {
-    api.get('/tasks/counts').then(r => setCounts(r.data)).catch(() => setCounts({}))
+    api.get('/tasks/counts').then(r => setCounts({ ...r.data.buckets, returned: r.data.returned })).catch(() => setCounts({}))
   }, [])
 
   useEffect(() => { loadCounts() }, [loadCounts, tab])
@@ -76,7 +80,9 @@ export default function TasksPanel({ title }) {
   }
 
   const tabs = [
+    { value: 'review', label: t('status.review'), count: counts.review },
     { value: 'active', label: t('status.active'), count: counts.active },
+    { value: 'overdue', label: t('dash.count.overdue'), count: counts.overdue, danger: counts.overdue > 0 },
     { value: 'completed', label: t('status.completed'), count: counts.completed },
     { value: 'cancelled', label: t('status.cancelled'), count: counts.cancelled },
   ]
@@ -85,26 +91,6 @@ export default function TasksPanel({ title }) {
 
   return (
     <div className="card">
-      <div className="panel-head">
-        <h2>📝 {title || t('tasks.title')}</h2>
-        <span className="panel-head__meta">{t('dash.total', { n: data.total })}</span>
-        {counts.review > 0 && (
-          <span className="panel-head__meta" style={{ color: 'var(--warning)' }}>
-            {t('dash.count.review')}: <strong>{counts.review}</strong>
-          </span>
-        )}
-        {counts.returned > 0 && (
-          <span className="panel-head__meta">
-            {t('dash.count.returned')}: <strong>{counts.returned}</strong>
-          </span>
-        )}
-        {counts.overdue > 0 && (
-          <span className="panel-head__meta" style={{ color: 'var(--danger)' }}>
-            {t('dash.count.overdue')}: <strong>{counts.overdue}</strong>
-          </span>
-        )}
-      </div>
-
       <StatusTabs tabs={tabs} value={tab} onChange={changeTab} />
 
       <div className="panel-filters">
@@ -125,6 +111,12 @@ export default function TasksPanel({ title }) {
           <option value="department">{t('dash.group.department')}</option>
           <option value="team">{t('dash.group.team')}</option>
         </select>
+        <span className="panel-head__meta">{t('dash.total', { n: data.total })}</span>
+        {counts.returned > 0 && (
+          <span className="panel-head__meta">
+            {t('dash.count.returned')}: <strong>{counts.returned}</strong>
+          </span>
+        )}
         {hasFilter && (
           <button className="btn btn-outline btn-sm" style={{ padding: '3px 10px', fontSize: 11 }}
             onClick={() => setFilter(EMPTY_FILTER)}>{t('btn.reset')}</button>

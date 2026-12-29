@@ -1,7 +1,13 @@
+from datetime import datetime, timedelta, timezone
 from flask import Blueprint, jsonify
 from flask_jwt_extended import jwt_required, get_jwt, get_jwt_identity
-from app.models import User, Task, TaskReport, ProjectStage, DailyReport
-from app.utils import get_scope, is_dept_admin_or_above, scope_user_ids
+from sqlalchemy.orm import selectinload
+from app.models import (
+    User, Task, TaskReport, Team, Project, ProjectStage, DailyReport, InteractiveRequest,
+)
+from app.utils import (
+    get_scope, is_dept_admin_or_above, is_any_admin, scope_user_ids, bucket_counts,
+)
 
 stats_bp = Blueprint('stats', __name__)
 
@@ -132,3 +138,173 @@ def employee_stats():
         })
 
     return jsonify(result)
+
+
+# =========================================================================
+# ASOSIY SAHIFA
+# =========================================================================
+
+HOME_MONTHS = 6          # dinamika chartidagi oylar
+HOME_DUE_DAYS = 3        # "muddati yaqin" chegarasi
+HOME_ATTENTION = 8       # diqqat ro'yxatidagi ishlar
+HOME_WORKLOAD = 6        # bandlik chartidagi xodimlar
+
+
+def _local(dt):
+    """Bazadagi UTC vaqt → server mintaqasi (oy chegarasi mahalliy bo'lsin)."""
+    if dt is None:
+        return None
+    return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).astimezone()
+
+
+def _month_key(dt):
+    local = _local(dt)
+    return local.strftime('%Y-%m') if local else None
+
+
+def _last_months(n):
+    now = datetime.now().astimezone()
+    y, m = now.year, now.month
+    keys = []
+    for _ in range(n):
+        keys.append(f'{y}-{m:02d}')
+        y, m = (y - 1, 12) if m == 1 else (y, m - 1)
+    return keys[::-1]
+
+
+def _pct(part, whole):
+    return round(part / whole * 100) if whole else None
+
+
+@stats_bp.route('/home', methods=['GET'])
+@jwt_required()
+def home_stats():
+    """Asosiy sahifa ma'lumotlari — bitta so'rovda.
+
+    Rahbar (bo'lim rahbari va yuqori): o'z ko'lamidagi loyiha va vazifalar,
+    ya'ni "Loyihalar"/"Vazifalar" sahifalarida ko'rinadigan ro'yxatning o'zi.
+    Oddiy xodim: faqat o'ziga tegishli ishlar ("Barcha loyihalarni ko'rish"
+    huquqi bo'lsa ham).
+    """
+    from app.routes.projects import _scoped_projects_query, _is_stage_worker
+    from app.routes.tasks import _Actor, _scoped_query, _worker_ids
+
+    actor = _Actor()
+    leader = is_any_admin(actor.role)
+
+    tasks = _scoped_query(actor).options(
+        selectinload(Task.assignees), selectinload(Task.assignee),
+        selectinload(Task.team).selectinload(Team.members),
+    ).all()
+    projects = _scoped_projects_query(
+        actor.role, actor.dept_id, actor.div_id, actor.id, own_only=not leader,
+    ).options(selectinload(Project.stages)).all()
+
+    task_counts, project_counts = bucket_counts(tasks), bucket_counts(projects)
+    done = [t for t in tasks if t.status == 'completed']
+    # Hali ijrochida turgan ish — tekshiruvga topshirilgani endi rahbarda
+    open_tasks = [t for t in tasks if (t.status or 'active') in Task.ACTIVE_STATUSES
+                  and t.status != 'review']
+
+    now = datetime.utcnow()
+    soon = now + timedelta(days=HOME_DUE_DAYS)
+
+    def due_soon(item):
+        dl = _strip(item.deadline)
+        return dl is not None and now <= dl <= soon
+
+    months = {k: {'month': k, 'created': 0, 'completed': 0} for k in _last_months(HOME_MONTHS)}
+    for t in tasks:
+        if t.status == 'cancelled':
+            continue
+        key = _month_key(t.created_at)
+        if key in months:
+            months[key]['created'] += 1
+        if t.status == 'completed':
+            key = _month_key(t.completed_at)
+            if key in months:
+                months[key]['completed'] += 1
+    months = list(months.values())
+
+    # Diqqat talab qiladigan ishlar: qaytarilgan (xodim uchun), kechikkan,
+    # muddati yaqin
+    def who(t):
+        if not leader:
+            return None
+        if t.assignee or t.assignees:
+            return ', '.join(dict.fromkeys(
+                u.full_name for u in ([t.assignee] if t.assignee else []) + list(t.assignees)))
+        return t.team.name if t.team else None
+
+    attention = []
+    for t in open_tasks:
+        reason = ('returned' if t.status == 'returned' and not leader
+                  else 'overdue' if t.is_overdue else 'soon' if due_soon(t) else None)
+        if reason:
+            attention.append({'type': 'task', 'id': t.id, 'name': t.name, 'reason': reason,
+                              'deadline': t.deadline, 'who': who(t)})
+    for p in projects:
+        if (p.status or 'active') != Project.STATUS_ACTIVE:
+            continue
+        reason = 'overdue' if p.is_overdue else 'soon' if due_soon(p) else None
+        if reason:
+            attention.append({'type': 'project', 'id': p.id, 'name': p.name, 'reason': reason,
+                              'deadline': p.deadline, 'who': None})
+    order = {'returned': 0, 'overdue': 1, 'soon': 2}
+    attention.sort(key=lambda a: (order[a['reason']], _strip(a['deadline']) or datetime.max))
+    attention_total = len(attention)
+    attention = [{**a, 'deadline': a['deadline'].isoformat() if a['deadline'] else None}
+                 for a in attention[:HOME_ATTENTION]]
+
+    data = {
+        'leader': leader,
+        'projects': project_counts,
+        'tasks': task_counts,
+        'due_days': HOME_DUE_DAYS,
+        'due_soon': sum(1 for t in open_tasks if not t.is_overdue and due_soon(t)),
+        'completed_month': months[-1]['completed'],
+        'completed_prev_month': months[-2]['completed'],
+        # Muddatida topshirilganlar ulushi (tugallangan vazifalar ichida)
+        'on_time_rate': _pct(sum(1 for t in done if not t.is_overdue), len(done)),
+        'completion_rate': _pct(task_counts['completed'], task_counts['total']),
+        'months': months,
+        'attention': attention,
+        'attention_total': attention_total,
+    }
+
+    if leader:
+        q = User.query.filter(User.is_active.is_(True), User.role.in_(['user', 'department_admin']))
+        if actor.scope is not None:
+            q = q.filter(User.id.in_(actor.scope))
+        load = {u.id: {'user_id': u.id, 'name': u.full_name, 'active': 0, 'overdue': 0}
+                for u in q.all()}
+        for t in open_tasks:
+            key = 'overdue' if t.is_overdue else 'active'
+            for uid in _worker_ids(t):
+                if uid in load:
+                    load[uid][key] += 1
+        rows = sorted(load.values(), key=lambda r: (-(r['active'] + r['overdue']), r['name']))
+        busy = [r for r in rows if r['active'] + r['overdue']]
+        data['employees'] = {'total': len(rows), 'busy': len(busy)}
+        data['workload'] = busy[:HOME_WORKLOAD]
+    else:
+        def split(items, is_done, is_late):
+            row = {'completed': 0, 'active': 0, 'overdue': 0}
+            for it in items:
+                row['completed' if is_done(it) else 'overdue' if is_late(it) else 'active'] += 1
+            return row
+
+        stages = [s for p in projects
+                  if (p.status or 'active') in (Project.STATUS_ACTIVE, Project.STATUS_COMPLETED)
+                  for s in p.stages if _is_stage_worker(s, actor.id)]
+        requests = InteractiveRequest.query.filter(
+            InteractiveRequest.assigned_to == actor.id,
+            InteractiveRequest.status != 'rejected').all()
+        data['my_work'] = {
+            'tasks': {k: task_counts[k] for k in ('completed', 'active', 'overdue')},
+            'stages': split(stages, lambda s: s.status == 'completed', lambda s: s.is_overdue),
+            # Arizada muddat yo'q — kechikkan bo'lmaydi
+            'requests': split(requests, lambda r: r.status == 'completed', lambda r: False),
+        }
+
+    return jsonify(data)

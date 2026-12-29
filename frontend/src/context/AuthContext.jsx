@@ -20,12 +20,15 @@ const readCache = (key, fallback) => {
 // etilgan sahifa bo'ladi (backenddagi utils.PAGES bilan bir xil).
 const PAGE_ORDER = [
   ['dashboard', '/'],
+  ['projects', '/projects'],
+  ['tasks', '/tasks'],
   ['reminders', '/reminders'],
   ['work_logs', '/work-logs'],
   ['department_work_logs', '/department-work-logs'],
   ['statistics', '/statistics'],
-  ['create_project', '/create-project'],
-  ['create_task', '/create-task'],
+  // Yaratish — ro'yxat sahifasidagi tugma, alohida manzili yo'q
+  ['create_project', '/projects'],
+  ['create_task', '/tasks'],
   ['teams', '/teams'],
   ['departments', '/departments'],
   ['users', '/users'],
@@ -56,7 +59,7 @@ const legacyPages = (user) => {
   const isDept = isAdmin || role === 'department_admin'
   const isProvider = (user?.interactive_categories || []).length > 0
 
-  const allow = new Set(['dashboard', 'reminders'])
+  const allow = new Set(['dashboard', 'projects', 'tasks', 'reminders'])
   if (!isDept) {
     allow.add('work_logs')   // "Hisobotlarim" — xodim o'zi topshirgan vazifalari
     allow.add('create_task')
@@ -218,6 +221,12 @@ export function AuthProvider({ children }) {
   // Sahifa ko'rinishi — rol ↔ sahifa matritsasidan (server aniqlaydi)
   const pagesLoaded = Array.isArray(pages)
   const canView = (pageKey) => pagesLoaded && pages.includes(pageKey)
+  const canCreateProject = canView('create_project')
+  // Oddiy xodim matritsadan qat'i nazar o'zi uchun vazifa yarata oladi
+  const canCreateTask = canView('create_task') || (!isDeptAdmin && role !== 'agent')
+  // Yarata oladigan odam ro'yxat sahifasiga ham kiradi — forma o'sha yerda
+  const canSeeProjects = canView('projects') || canCreateProject
+  const canSeeTasks = canView('tasks') || canCreateTask
   // Bosh sahifa har doim `pages` dan hisoblanadi — alohida saqlansa ular
   // mos kelmay qolib, "/" ga cheksiz yo'naltirish bo'lishi mumkin edi
   const home = pagesLoaded ? homeFor(pages) : '/'
@@ -226,7 +235,8 @@ export function AuthProvider({ children }) {
     <AuthContext.Provider value={{
       user, login, logout, setSession,
       can, isAdmin, isSuperAdmin, isDeptAdmin, isAnyAdmin, canManageRoles,
-      canManagePageAccess, canView, pages, pagesLoaded, home,
+      canManagePageAccess, canView, canCreateProject, canCreateTask,
+      canSeeProjects, canSeeTasks, pages, pagesLoaded, home,
     }}>
       {children}
     </AuthContext.Provider>

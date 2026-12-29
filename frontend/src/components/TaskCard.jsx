@@ -4,8 +4,7 @@ import { statusLabel } from '../i18n/labels'
 import { statusClass } from './ProjectCard'
 
 /**
- * Vazifa kartochkasi — boshqaruv panelida va "Vazifalar" sahifasida bir xil
- * ko'rinishda ishlatiladi. `onDelete` berilsa o'ng yuqorida o'chirish tugmasi.
+ * Vazifa kartochkasi — "Vazifalar" sahifasidagi ro'yxatda. `onDelete` berilsa o'ng yuqorida o'chirish tugmasi.
  */
 export default function TaskCard({ task, index = 0, onDelete }) {
   const navigate = useNavigate()
@@ -15,7 +14,8 @@ export default function TaskCard({ task, index = 0, onDelete }) {
   return (
     <div className="project-card" onClick={() => navigate(`/tasks/${task.id}`)}
       style={{ position: 'relative' }}>
-      <div className="project-card-header">
+      {/* O'chirish tugmasi holat yorlig'ini yopib qo'ymasin */}
+      <div className="project-card-header" style={onDelete && { paddingRight: 34 }}>
         <span className="project-number">#{index + 1}</span>
         <span className={`badge ${statusClass(task.status)}`}>{statusLabel(t, task.status)}</span>
       </div>

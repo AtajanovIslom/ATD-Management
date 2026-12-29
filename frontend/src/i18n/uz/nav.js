@@ -1,6 +1,6 @@
 // Chap menyu
 export default {
-  'nav.dashboard': 'Boshqaruv paneli',
+  'nav.dashboard': 'Asosiy sahifa',
   'nav.projects': 'Loyihalar',
   'nav.tasks': 'Vazifalar',
   'nav.reminders': 'Eslatmalarim',

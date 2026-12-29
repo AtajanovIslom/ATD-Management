@@ -366,7 +366,7 @@ export default function ProjectDetail() {
     if (!window.confirm(t('project.delete.confirm'))) return
     try {
       await api.delete(`/projects/${id}`)
-      navigate('/')
+      navigate('/projects')
     } catch (err) {
       console.error(err)
     }
@@ -424,7 +424,7 @@ export default function ProjectDetail() {
           {canDelete && (
             <button className="btn btn-danger btn-sm" onClick={handleDelete}>{t('btn.delete')}</button>
           )}
-          <button className="btn btn-outline" onClick={() => navigate('/')}>← {t('btn.back')}</button>
+          <button className="btn btn-outline" onClick={() => window.history.state?.idx > 0 ? navigate(-1) : navigate('/projects')}>← {t('btn.back')}</button>
         </div>
       </div>
 

@@ -4,21 +4,26 @@ import { useI18n } from '../i18n'
 import ProjectCard from './ProjectCard'
 import StatusTabs from './StatusTabs'
 import Pagination from './Pagination'
+import useListTab from './useListTab'
 
 const PER_PAGE = 12
 
 const EMPTY_FILTER = { q: '', from: '', to: '', page: 1 }
 
+const TABS = ['review', 'active', 'overdue', 'completed', 'cancelled', 'inactive']
+
 /**
- * Boshqaruv panelidagi "Loyihalar" bo'limi.
+ * "Loyihalar" sahifasidagi ro'yxat.
  *
- * Har bir holat alohida oynada: Faol, Tugallangan, Bekor qilingan, Nofaol.
+ * Har bir holat alohida oynada: Tekshiruvda, Faol, Kechikkan, Tugallangan,
+ * Bekor qilingan, Nofaol. Faol va Kechikkan bir-birini takrorlamaydi;
+ * Tekshiruvda — ular ichidan rahbar qarorini kutayotganlari.
  * Tugallangan loyihalar bo'yicha "Boshqarmalar kesimida" ko'rinishi yoqilgan
  * bo'ladi — yakunlangan ishlar boshqarmalar bo'yicha saralanib turadi.
  */
-export default function ProjectsPanel({ title }) {
+export default function ProjectsPanel() {
   const { t } = useI18n()
-  const [tab, setTab] = useState('active')
+  const [tab, setTab] = useListTab(TABS)
   const [filter, setFilter] = useState(EMPTY_FILTER)
   // Tugallangan oynasi boshqarmalar kesimida ochiladi
   const [byDept, setByDept] = useState(true)
@@ -31,7 +36,7 @@ export default function ProjectsPanel({ title }) {
 
   const load = useCallback(async () => {
     setLoading(true)
-    const params = new URLSearchParams({ status: tab, per_page: PER_PAGE })
+    const params = new URLSearchParams({ bucket: tab, per_page: PER_PAGE })
     if (grouped) params.set('group', 'department')
     Object.entries(filter).forEach(([k, v]) => {
       if (v !== '' && v != null) params.set(k, v)
@@ -52,7 +57,7 @@ export default function ProjectsPanel({ title }) {
   // (loyiha yakunlansa son darrov o'z oynasiga ko'chsin)
   useEffect(() => {
     api.get('/projects/counts')
-      .then(r => setCounts(r.data))
+      .then(r => setCounts(r.data.buckets || {}))
       .catch(() => setCounts({}))
   }, [tab])
 
@@ -65,7 +70,9 @@ export default function ProjectsPanel({ title }) {
   }
 
   const tabs = [
+    { value: 'review', label: t('status.review'), count: counts.review },
     { value: 'active', label: t('status.active'), count: counts.active },
+    { value: 'overdue', label: t('dash.count.overdue'), count: counts.overdue, danger: counts.overdue > 0 },
     { value: 'completed', label: t('status.completed'), count: counts.completed },
     { value: 'cancelled', label: t('status.cancelled'), count: counts.cancelled },
     { value: 'inactive', label: t('status.inactive'), count: counts.inactive },
@@ -75,11 +82,6 @@ export default function ProjectsPanel({ title }) {
 
   return (
     <div className="card">
-      <div className="panel-head">
-        <h2>🚀 {title || t('projects.title')}</h2>
-        <span className="panel-head__meta">{t('dash.total', { n: data.total })}</span>
-      </div>
-
       <StatusTabs tabs={tabs} value={tab} onChange={changeTab} />
 
       <div className="panel-filters">
@@ -101,6 +103,7 @@ export default function ProjectsPanel({ title }) {
           </label>
         )}
 
+        <span className="panel-head__meta">{t('dash.total', { n: data.total })}</span>
         {hasFilter && (
           <button className="btn btn-outline btn-sm" style={{ padding: '3px 10px', fontSize: 11 }}
             onClick={() => setFilter(EMPTY_FILTER)}>{t('btn.reset')}</button>

@@ -1,8 +1,42 @@
 // Панели управления, статистика, отчёты, журнал аудита
 export default {
-  // ── UserDashboard ──
-  'dash.myProjects': 'Мои проекты',
-  'dash.myTasks': 'Мои задачи',
+  // ── Главная ──
+  'home.active': 'Активные',
+  'home.completed': 'Выполненные',
+  'home.overdue': 'Просроченные',
+  'home.projects': 'Всего проектов',
+  'home.tasks': 'Всего задач',
+  'home.myProjects': 'Мои проекты',
+  'home.myTasks': 'Мои задачи',
+  'home.review': 'На проверке',
+  'home.review.sub': 'задач · проектов: {n}',
+  'home.dueSoon': 'Скоро срок',
+  'home.dueSoon.sub': 'срок в ближайшие {n} дн.',
+  'home.month': 'Выполнено в этом месяце',
+  'home.month.sub': 'в прошлом месяце: {n}',
+  'home.onTime': 'В срок',
+  'home.onTime.sub': 'от выполненных задач',
+  'home.rate': 'Эффективность',
+  'home.rate.sub': 'выполнено от всех задач',
+  'home.employees': 'Занятые сотрудники',
+  'home.employees.sub': 'всего сотрудников: {n}',
+  'home.dynamics': 'Задачи за 6 месяцев',
+  'home.created': 'Создано',
+  'home.workload': 'Самые загруженные',
+  'home.workload.empty': 'Нет задач в работе',
+  'home.myWork': 'Моя работа',
+  'home.myWork.tasks': 'Задачи',
+  'home.myWork.stages': 'Этапы проектов',
+  'home.myWork.requests': 'Интерактивные заявки',
+  'home.attention': 'Требует внимания',
+  'home.attention.empty': 'Нет просроченных или срочных работ',
+  'home.attention.more': 'ещё {n}',
+  'home.reason.returned': 'Возвращено',
+  'home.reason.overdue': 'Просрочено',
+  'home.reason.soon': 'Скоро срок',
+  'home.retry': 'Обновить',
+
+  // ── Списки проектов и задач ──
   'dash.total': 'Всего: {n}',
   'dash.noProjectsForYou': 'Вам пока не назначены проекты',
   'dash.noTasksForYou': 'Вам пока не назначены задачи',
@@ -11,9 +45,7 @@ export default {
   'dash.stageCount': 'этапов: {n}',
   'dash.reportCount': 'отчётов: {n}',
 
-  // ── AdminDashboard ──
-  'dash.title': 'Панель управления',
-  'dash.addSelfTask': '+ Задача для себя',
+  'dash.title': 'Главная',
   'dash.stat.totalProjects': 'Всего проектов',
   'dash.stat.active': 'Активные',
   'dash.stat.completed': 'Завершённые',
@@ -29,6 +61,7 @@ export default {
 
   // ── Страница проектов ──
   'projects.title': 'Проекты',
+  'projects.create': '+ Создать проект',
   'projects.searchPlaceholder': '🔍 Название проекта или участник...',
   'projects.emptyTab': 'В этой вкладке нет проектов',
   'projects.finishedAt': 'Завершён',
@@ -36,9 +69,9 @@ export default {
 
   // ── Страница задач ──
   'tasks.title': 'Задачи',
+  'tasks.create': '+ Создать задачу',
   'tasks.finishedAt': 'Завершена',
   'dash.searchPlaceholder': '🔍 Ф.И.О. сотрудника или табельный номер...',
-  'dash.count.review': 'На проверке',
   'dash.count.returned': 'Возвращено',
   'dash.count.completed': 'Завершено',
   'dash.count.overdue': 'Просрочено',

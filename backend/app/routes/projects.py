@@ -8,7 +8,7 @@ from app.models import Project, ProjectStage, ProjectAttachment, DailyReport, Re
 from app.utils import (
     get_scope, is_any_admin, is_admin_or_above, is_superadmin,
     log_audit, has_permission, FULL_ACCESS_ROLES,
-    allowed_pages_for_user, scope_user_ids,
+    allowed_pages_for_user, scope_user_ids, in_bucket, bucket_counts,
 )
 from app.services import events
 
@@ -203,7 +203,7 @@ def _check_no_vacation(user_ids):
     return None
 
 
-def _scoped_projects_query(role, dept_id, div_id, user_id):
+def _scoped_projects_query(role, dept_id, div_id, user_id, own_only=False):
     """Rol bo'yicha ko'rinadigan loyihalar so'rovi.
        - Superadmin/direksiya: barcha loyihalar
        - "Barcha loyihalarni ko'rish" huquqi berilgan xodim: barcha loyihalar
@@ -216,8 +216,11 @@ def _scoped_projects_query(role, dept_id, div_id, user_id):
 
     Ilgari boshqarma rahbari superadmin yaratgan barcha loyihalarni ham
     ko'rardi, bo'lim rahbari esa o'z bo'limi loyihalarini ko'rmasdi.
+
+    own_only — "Barcha loyihalarni ko'rish" huquqi hisobga olinmaydi (xodimning
+    asosiy sahifasida faqat o'ziga tegishli statistika turadi).
     """
-    if is_superadmin(role) or has_permission('project.view_all'):
+    if is_superadmin(role) or (not own_only and has_permission('project.view_all')):
         return Project.query
     user = User.query.get(user_id)
     team_ids = [t.id for t in user.teams] if user else []
@@ -289,6 +292,8 @@ def browse_projects():
     """Loyihalar sahifasi uchun ro'yxat: holat oynalari + paginatsiya.
 
     Query params:
+      bucket  = active|review|overdue|completed|cancelled|inactive — sahifadagi
+                oyna. Berilsa `status` hisobga olinmaydi.
       status  = active|completed|cancelled|inactive|all   (default: active)
       group   = department|none  (default: none — completed uchun department
                 tanlansa boshqarmalar kesimida guruhlanadi)
@@ -303,8 +308,11 @@ def browse_projects():
     role, dept_id, div_id = get_scope(get_jwt())
     projects = _scoped_projects(role, dept_id, div_id, int(get_jwt_identity()))
 
+    bucket = (request.args.get('bucket') or '').strip()
     status = (request.args.get('status') or 'active').strip()
-    if status and status != 'all':
+    if bucket:
+        projects = [p for p in projects if in_bucket(p, bucket)]
+    elif status and status != 'all':
         projects = [p for p in projects if (p.status or 'active') == status]
 
     q = (request.args.get('q') or '').strip().lower()
@@ -393,6 +401,7 @@ def project_counts():
         'completed': sum(1 for p in projects if p.status == 'completed'),
         'cancelled': sum(1 for p in projects if p.status == 'cancelled'),
         'inactive': sum(1 for p in projects if p.status in ('inactive', 'on_hold')),
+        'buckets': bucket_counts(projects),
     })
 
 

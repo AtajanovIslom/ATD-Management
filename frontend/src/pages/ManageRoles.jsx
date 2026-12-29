@@ -21,6 +21,8 @@ const ASSIGNABLE_ROLES = [
 // Sahifa kaliti → menyu tarjimasi kaliti. Matritsada menyudagi nom ko'rinsin.
 const PAGE_LABEL_KEYS = {
   dashboard: 'nav.dashboard',
+  projects: 'nav.projects',
+  tasks: 'nav.tasks',
   reminders: 'nav.reminders',
   work_logs: 'nav.workLogs',
   department_work_logs: 'nav.departmentWorkLogs',

@@ -1,8 +1,42 @@
 // Boshqaruv panellari, statistika, hisobotlar, audit jurnali
 export default {
-  // ── UserDashboard ──
-  'dash.myProjects': 'Mening loyihalarim',
-  'dash.myTasks': 'Mening vazifalarim',
+  // ── Asosiy sahifa ──
+  'home.active': 'Faol',
+  'home.completed': 'Bajarilgan',
+  'home.overdue': 'Kechikkan',
+  'home.projects': 'Mavjud loyihalar',
+  'home.tasks': 'Mavjud vazifalar',
+  'home.myProjects': 'Mening loyihalarim',
+  'home.myTasks': 'Mening vazifalarim',
+  'home.review': 'Tekshiruvda',
+  'home.review.sub': 'vazifa · loyihalar: {n}',
+  'home.dueSoon': 'Muddati yaqin',
+  'home.dueSoon.sub': '{n} kun ichida tugaydigan vazifa',
+  'home.month': 'Shu oyda bajarildi',
+  'home.month.sub': "o'tgan oyda: {n}",
+  'home.onTime': "O'z vaqtida",
+  'home.onTime.sub': 'bajarilgan vazifalardan',
+  'home.rate': 'Samaradorlik',
+  'home.rate.sub': 'jami vazifadan bajarilgani',
+  'home.employees': 'Band xodimlar',
+  'home.employees.sub': 'jami {n} xodimdan',
+  'home.dynamics': 'Vazifalar, oxirgi 6 oy',
+  'home.created': 'Yaratilgan',
+  'home.workload': 'Eng band xodimlar',
+  'home.workload.empty': "Ishdagi vazifa yo'q",
+  'home.myWork': 'Mening ishlarim',
+  'home.myWork.tasks': 'Vazifalar',
+  'home.myWork.stages': 'Loyiha bosqichlari',
+  'home.myWork.requests': 'Interaktiv arizalar',
+  'home.attention': 'Diqqat talab qiladi',
+  'home.attention.empty': "Kechikkan yoki muddati yaqin ish yo'q",
+  'home.attention.more': 'yana {n} ta',
+  'home.reason.returned': 'Qaytarilgan',
+  'home.reason.overdue': 'Kechikkan',
+  'home.reason.soon': 'Muddati yaqin',
+  'home.retry': 'Qayta yuklash',
+
+  // ── Loyiha va vazifa ro'yxatlari ──
   'dash.total': 'Jami: {n}',
   'dash.noProjectsForYou': 'Sizga hali loyiha yuklanmagan',
   'dash.noTasksForYou': 'Sizga hali vazifa yuklanmagan',
@@ -11,9 +45,7 @@ export default {
   'dash.stageCount': '{n} bosqich',
   'dash.reportCount': '{n} hisobot',
 
-  // ── AdminDashboard ──
-  'dash.title': 'Boshqaruv paneli',
-  'dash.addSelfTask': "+ O'zim uchun vazifa",
+  'dash.title': 'Asosiy sahifa',
   'dash.stat.totalProjects': 'Jami loyihalar',
   'dash.stat.active': 'Faol',
   'dash.stat.completed': 'Tugallangan',
@@ -29,6 +61,7 @@ export default {
 
   // ── Loyihalar sahifasi ──
   'projects.title': 'Loyihalar',
+  'projects.create': '+ Loyiha yaratish',
   'projects.searchPlaceholder': '🔍 Loyiha nomi yoki ishtirokchi...',
   'projects.emptyTab': 'Bu oynada loyiha yo‘q',
   'projects.finishedAt': 'Yakunlandi',
@@ -36,9 +69,9 @@ export default {
 
   // ── Vazifalar sahifasi ──
   'tasks.title': 'Vazifalar',
+  'tasks.create': '+ Vazifa yaratish',
   'tasks.finishedAt': 'Tugallandi',
   'dash.searchPlaceholder': '🔍 Xodim FIO yoki tabel...',
-  'dash.count.review': 'Tekshiruvda',
   'dash.count.returned': 'Qaytarilgan',
   'dash.count.completed': 'Tugallangan',
   'dash.count.overdue': 'Kechikkan',
