@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import api from '../api/axios'
 import { useI18n } from '../i18n'
 import ProjectCard from './ProjectCard'
@@ -34,7 +34,11 @@ export default function ProjectsPanel() {
 
   const grouped = tab === 'completed' && byDept
 
+  // Filtr tez almashsa eski so'rov javobi keyin kelishi mumkin — faqat eng
+  // oxirgi so'rovning javobi ro'yxatga chiqadi
+  const lastLoad = useRef(0)
   const load = useCallback(async () => {
+    const id = ++lastLoad.current
     setLoading(true)
     const params = new URLSearchParams({ bucket: tab, per_page: PER_PAGE })
     if (grouped) params.set('group', 'department')
@@ -43,11 +47,13 @@ export default function ProjectsPanel() {
     })
     try {
       const r = await api.get('/projects/browse?' + params.toString())
+      if (id !== lastLoad.current) return
       setData({ groups: null, projects: [], pages: 1, page: 1, ...r.data })
     } catch {
+      if (id !== lastLoad.current) return
       setData({ total: 0, projects: [], groups: null, pages: 1, page: 1 })
     } finally {
-      setLoading(false)
+      if (id === lastLoad.current) setLoading(false)
     }
   }, [tab, grouped, filter])
 

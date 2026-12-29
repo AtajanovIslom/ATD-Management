@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import api from '../api/axios'
 import { useAuth } from '../context/AuthContext'
 import { useI18n } from '../i18n'
@@ -33,7 +33,11 @@ export default function TasksPanel() {
   const [expanded, setExpanded] = useState({})
   const [loading, setLoading] = useState(true)
 
+  // Filtr tez almashsa eski so'rov javobi keyin kelishi mumkin — faqat eng
+  // oxirgi so'rovning javobi ro'yxatga chiqadi
+  const lastLoad = useRef(0)
   const load = useCallback(async () => {
+    const id = ++lastLoad.current
     setLoading(true)
     const params = new URLSearchParams(query)
     params.set('bucket', tab)
@@ -43,20 +47,25 @@ export default function TasksPanel() {
     })
     try {
       const r = await api.get('/tasks/browse?' + params.toString())
+      if (id !== lastLoad.current) return
       setData({ groups: null, tasks: [], pages: 1, page: 1, ...r.data })
     } catch {
+      if (id !== lastLoad.current) return
       setData({ total: 0, tasks: [], groups: null, pages: 1, page: 1 })
     } finally {
-      setLoading(false)
+      if (id === lastLoad.current) setLoading(false)
     }
   }, [tab, query, filter])
 
   useEffect(() => { load() }, [load])
 
+  const lastCounts = useRef(0)
   const loadCounts = useCallback(() => {
+    const id = ++lastCounts.current
+    const apply = (value) => { if (id === lastCounts.current) setCounts(value) }
     api.get(`/tasks/counts?${query}`)
-      .then(r => setCounts({ ...r.data.buckets, returned: r.data.returned }))
-      .catch(() => setCounts({}))
+      .then(r => apply({ ...r.data.buckets, returned: r.data.returned }))
+      .catch(() => apply({}))
   }, [query])
 
   useEffect(() => { loadCounts() }, [loadCounts, tab])
@@ -130,18 +139,23 @@ export default function TasksPanel() {
           {years.map(y => <option key={y} value={y}>{t('tasks.yearOption', { y })}</option>)}
           <option value={ALL_YEARS}>{t('tasks.allYears')}</option>
         </select>
-        <select className="form-input" value={period} title={t('tasks.period')} aria-label={t('tasks.period')}
+        <select className="form-input" value={RECENT.includes(period) ? '' : period}
+          title={t('tasks.period.months')} aria-label={t('tasks.period.months')}
           onChange={e => changePeriod(e.target.value)}
           style={{ width: 'auto', padding: '4px 8px', fontSize: 12 }}>
           <option value="">{t('tasks.period.all')}</option>
-          <option value="today">{t('time.today')}</option>
-          <option value="week">{t('tasks.period.week')}</option>
-          <optgroup label={t('tasks.period.months')}>
-            {t('cal.months').split(',').map((name, i) => (
-              <option key={name} value={String(i + 1)}>{name}</option>
-            ))}
-          </optgroup>
+          {t('cal.months').split(',').map((name, i) => (
+            <option key={name} value={String(i + 1)}>{name}</option>
+          ))}
         </select>
+        {/* Qayta bosilsa filtr o'chadi */}
+        {RECENT.map(key => (
+          <button key={key} type="button" aria-pressed={period === key} title={t(`tasks.period.${key}.hint`)}
+            className={`btn btn-sm ${period === key ? 'btn-primary' : 'btn-outline'}`}
+            onClick={() => changePeriod(period === key ? '' : key)}>
+            {t(`tasks.period.${key}`)}
+          </button>
+        ))}
         {counts.returned > 0 && (
           <span className="panel-head__meta">
             {t('dash.count.returned')}: <strong>{counts.returned}</strong>
